@@ -15,7 +15,7 @@ A local-first Chromium Manifest V3 side-panel extension for private chess games,
 - White-perspective evaluation bar, MultiPV position analysis and move explanations.
 - PGN import/export, recent-game archive and local memory export.
 - Persistent settings and a resettable learning profile.
-- A match-calibration panel that records known-rated results by time control, colour and outcome; preliminary estimates require 100 games.
+- A match-calibration panel that records known-rated results by time control, colour and outcome; preliminary estimates require at least 100 color-balanced games.
 - Match-based performance estimation with sample-size and uncertainty reporting.
 - No third-party live-game inspection, overlays, move injection or online-game assistance.
 
@@ -29,7 +29,7 @@ npm test
 npm run build
 ```
 
-The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly engine and its GPL license notices into `public/engine`, type-checks TypeScript, and creates the unpacked extension in `dist/`.
+The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly engine and its GPL license notices into `public/engine`, type-checks TypeScript, verifies the final manifest and local assets, and creates the unpacked extension in `dist/`.
 
 ### Load in Chrome or Edge
 
@@ -38,6 +38,7 @@ The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly en
 3. Enable Developer mode.
 4. Choose **Load unpacked** and select the generated `dist` directory.
 5. Click the extension icon to open the Humanized Chess side panel.
+6. Choose strength, colour, playing identity and time control, then click **New game**.
 
 The extension runs locally. Game archives, calibration records, settings and opponent profiles use `chrome.storage.local` and are not sent to a server. Every successful CI build also publishes a `humanized-chess-extension` ZIP artifact for 14 days under the [GitHub Actions workflow](https://github.com/iUnrealCoding/chess/actions/workflows/build.yml).
 
