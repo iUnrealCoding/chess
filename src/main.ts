@@ -160,6 +160,7 @@ function onSquare(square: string) {
     if (move) {
       try {
         game.move({ from:selected, to:square, promotion:"q" });
+        evalScoreCp=null; evalMate=null;
         if (humanSide==="w") clock.whiteMs += clock.incrementMs; else clock.blackMs += clock.incrementMs;
         clock.active = humanSide==="w"?"b":"w";
         selected=null;
@@ -306,7 +307,7 @@ async function analyse() {
     const lines=await engine.analyse(game.fen(), 8_000, 5);
     evalScoreCp=lines[0]?(analysisSide==="w"?lines[0].score:-lines[0].score):null;
     evalMate=lines[0]?.mate===null || !lines[0] ? null : (analysisSide==="w"?lines[0].mate:-lines[0].mate);
-    lastAnalysis=lines.map((line,i)=>`#${i+1} ${line.pv[0]??"—"} · ${line.mate!==null?`mate ${line.mate}`:(line.score/100).toFixed(2)}`).join(" | ") || "No lines returned.";
+    lastAnalysis=lines.map((line,i)=>{ const whiteScore=analysisSide==="w"?line.score:-line.score; const whiteMate=line.mate===null?null:(analysisSide==="w"?line.mate:-line.mate); return `#${i+1} ${line.pv[0]??"—"} · ${whiteMate!==null?`M${whiteMate>0?"+":""}${whiteMate}`:`${whiteScore>0?"+":""}${(whiteScore/100).toFixed(2)}`}`; }).join(" | ") || "No lines returned.";
   } catch (error) { lastAnalysis=`Analysis error: ${String(error)}`; }
   clock.active=previousActive;
   lastClockTick=Date.now();
