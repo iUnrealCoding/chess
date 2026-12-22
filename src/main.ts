@@ -259,7 +259,7 @@ async function aiMove() {
     const temperature=Math.max(.85,Math.min(1.3,styleTemperature*gameDayTemperature+(tiltMovesRemaining>0 ? 0.08 : 0)+(fatigue*.08)+(remainingBeforeThink<=30000 ? 0.15 : 0)+(opponentRemaining<=30000 ? 0.04 : 0)));
     const prediction=await maia.predict(historyUci,elo,opponentElo,temperature);
     tickClock();
-    if(generation!==gameGeneration||game.fen()!==positionAtStart)return;
+    if(generation!==gameGeneration||game.fen()!==positionAtStart||flaggedSide||game.isGameOver())return;
     const forcingCounterplay=game.moves({verbose:true}).some(move=>Boolean(move.captured)||move.san.includes("+")||Boolean(move.promotion));
     if(drawOfferPending){
       drawOfferPending=false;
