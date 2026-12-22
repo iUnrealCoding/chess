@@ -37,7 +37,8 @@
     const col = Math.round(x / parent.width * 100 / 12.5);
     const row = Math.round(y / parent.height * 100 / 12.5);
     if (col < 0 || col > 7 || row < 0 || row > 7) return "";
-    return files[col] + String(8 - row);
+    const flipped = !!el.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]");
+    return flipped ? files[7-col] + String(row+1) : files[col] + String(8-row);
   };
   const squareOf = el => {
     for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
@@ -109,6 +110,20 @@
       if (/\b(white|w)\b/.test(value) && /turn|move|active|current|to move/.test(value)) return "w";
       if (/\b(black|b)\b/.test(value) && /turn|move|active|current|to move/.test(value)) return "b";
       if (el.getAttribute("data-turn") === "w" || el.getAttribute("data-turn") === "b") return el.getAttribute("data-turn");
+    }
+    const activeClocks=document.querySelectorAll(".rclock.running, .clock-running, [class*='clock'][class*='running'], [class*='clock'][class*='active']");
+    for(const el of activeClocks){
+      const value=(el.className?.baseVal||el.className||"").toLowerCase();
+      if(/white|bottom/.test(value)&&!/black/.test(value)){
+        const flipped=!!el.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]");
+        if(/white/.test(value))return "w";
+        if(/bottom/.test(value))return flipped?"b":"w";
+      }
+      if(/black|top/.test(value)&&!/white/.test(value)){
+        const flipped=!!el.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]");
+        if(/black/.test(value))return "b";
+        if(/top/.test(value))return flipped?"w":"b";
+      }
     }
     const body = (document.body?.className || "").toLowerCase();
     if (/\bwhite-to-move\b|\bturn-white\b/.test(body)) return "w";
