@@ -98,7 +98,7 @@ function isPassedPawn(square: string, enemy: "w" | "b", pieces: Array<{square:st
     if (piece.color !== enemy || piece.type !== "p") return false;
     const enemyFile = "abcdefgh".indexOf(piece.square[0]);
     const enemyRank = Number(piece.square[1]);
-    const ahead = enemy === "b" ? enemyRank < rank : enemyRank > rank;
+    const ahead = enemy === "b" ? enemyRank > rank : enemyRank < rank;
     return ahead && Math.abs(enemyFile-file) <= 1;
   });
 }
