@@ -3,31 +3,40 @@ export type EngineLine = { multipv: number; score: number; mate: number | null; 
 type PendingSearch = {
   resolve: (lines: EngineLine[]) => void;
   lines: Map<number, EngineLine>;
+  done: Promise<void>;
+  finish: () => void;
 };
 
 export class ChessEngine {
   private worker: Worker;
-  private ready: Promise<void>;
-  private readyResolve!: () => void;
+  private uciReady: Promise<void>;
+  private resolveUciReady!: () => void;
+  private readyWaiters: Array<() => void> = [];
   private pending: PendingSearch | null = null;
   private elo = 1800;
+  private disposed = false;
 
   constructor() {
-    this.ready = new Promise(resolve => { this.readyResolve = resolve; });
+    this.uciReady = new Promise(resolve => { this.resolveUciReady = resolve; });
     this.worker = new Worker(chrome.runtime.getURL("engine/stockfish-19-lite-single.js"));
     this.worker.addEventListener("message", event => this.onMessage(String(event.data)));
+    this.worker.addEventListener("error", event => {
+      const error = new Error(event.message || "Stockfish worker failed to load.");
+      this.pending?.resolve([]);
+      this.pending?.finish();
+      this.pending = null;
+      console.error(error);
+    });
     this.worker.postMessage("uci");
   }
 
   private onMessage(message: string) {
     if (message === "uciok") {
-      this.worker.postMessage("setoption name UCI_LimitStrength value true");
-      this.worker.postMessage(`setoption name UCI_Elo value ${this.elo}`);
-      this.worker.postMessage("isready");
+      this.resolveUciReady();
       return;
     }
     if (message === "readyok") {
-      this.readyResolve();
+      this.readyWaiters.shift()?.();
       return;
     }
     if (!this.pending) return;
@@ -47,33 +56,60 @@ export class ChessEngine {
       return;
     }
     if (message.startsWith("bestmove")) {
-      const result = [...(this.pending?.lines.values() ?? [])].sort((a,b) => a.multipv-b.multipv);
-      const resolve = this.pending?.resolve;
+      const pending = this.pending;
       this.pending = null;
-      resolve?.(result);
+      const result = [...pending.lines.values()].sort((a,b) => a.multipv-b.multipv);
+      pending.resolve(result);
+      pending.finish();
     }
   }
 
-  async configure(elo: number) {
-    await this.ready;
-    this.elo = Math.max(1400, Math.min(2200, Math.round(elo)));
-    this.worker.postMessage("setoption name UCI_LimitStrength value true");
-    this.worker.postMessage(`setoption name UCI_Elo value ${this.elo}`);
-    this.worker.postMessage("isready");
-  }
-
-  async analyse(fen: string, depth: number, multiPv = 5): Promise<EngineLine[]> {
-    await this.ready;
-    if (this.pending) this.worker.postMessage("stop");
-    await new Promise(resolve => setTimeout(resolve, 20));
-    return new Promise(resolve => {
-      this.pending = { resolve, lines: new Map() };
-      this.worker.postMessage(`setoption name MultiPV value ${multiPv}`);
-      this.worker.postMessage(`position fen ${fen}`);
-      this.worker.postMessage(`go depth ${depth}`);
+  private async waitForReady(): Promise<void> {
+    await new Promise<void>(resolve => {
+      this.readyWaiters.push(resolve);
+      this.worker.postMessage("isready");
     });
   }
 
-  stop() { this.worker.postMessage("stop"); }
-  dispose() { this.worker.terminate(); }
+  async configure(elo: number): Promise<void> {
+    await this.uciReady;
+    if (this.disposed) throw new Error("Chess engine has been disposed.");
+    this.elo = Math.max(1400, Math.min(2200, Math.round(elo)));
+    this.worker.postMessage("setoption name Threads value 1");
+    this.worker.postMessage("setoption name Hash value 64");
+    this.worker.postMessage("setoption name UCI_LimitStrength value true");
+    this.worker.postMessage(`setoption name UCI_Elo value ${this.elo}`);
+    await this.waitForReady();
+  }
+
+  async analyse(fen: string, timeMs: number, multiPv = 5): Promise<EngineLine[]> {
+    await this.uciReady;
+    if (this.disposed) throw new Error("Chess engine has been disposed.");
+    if (this.pending) {
+      const previous = this.pending;
+      this.worker.postMessage("stop");
+      await previous.done;
+    }
+    const boundedTime = Math.max(150, Math.min(30_000, Math.round(timeMs)));
+    return new Promise(resolve => {
+      let finish!: () => void;
+      const done = new Promise<void>(resolveDone => { finish = resolveDone; });
+      this.pending = { resolve, lines: new Map(), done, finish };
+      this.worker.postMessage(`setoption name MultiPV value ${Math.max(1, Math.min(8, multiPv))}`);
+      this.worker.postMessage(`position fen ${fen}`);
+      this.worker.postMessage(`go movetime ${boundedTime}`);
+    });
+  }
+
+  stop(): void {
+    if (this.pending) this.worker.postMessage("stop");
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.worker.terminate();
+    this.pending?.resolve([]);
+    this.pending?.finish();
+    this.pending = null;
+  }
 }
