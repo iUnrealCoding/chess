@@ -172,6 +172,7 @@
     const fen=toFen(result.board,turn);
     const signature=fen;
     if(signature===lastSignature && Date.now()-lastSaved<5000)return;
+    if(signature!==lastSignature)clearSuggestion();
     lastSignature=signature;lastSaved=Date.now();
     const rect=root.getBoundingClientRect();
     const state={version:VERSION,tabId:activeTabId,source:"dom",origin:location.origin,url:location.href.slice(0,500),fen,turn,pieceCount:result.pieceCount,status:"live",updatedAt:Date.now(),boardRect:{x:Math.round(rect.x),y:Math.round(rect.y),width:Math.round(rect.width),height:Math.round(rect.height)}};
@@ -189,10 +190,11 @@
     const rect=visualBoardRect||(board?board.getBoundingClientRect():null);
     if(!rect)return;
     const flipped=visualBoardRect?visualBoardFlipped:(!!board?.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]")||!!document.querySelector(".orientation-black, .flipped, .board-flipped, [data-orientation=black]"));
+    const left=Number.isFinite(rect.left)?rect.left:(rect.x??0),top=Number.isFinite(rect.top)?rect.top:(rect.y??0);
     const squareGeometry=square=>{
       const file=files.indexOf(square[0]),rank=Number(square[1]);
       const col=flipped?7-file:file,row=flipped?rank-1:8-rank,size=rect.width/8;
-      return {x:rect.left+col*size,y:rect.top+row*size,size,cx:rect.left+(col+.5)*size,cy:rect.top+(row+.5)*size};
+      return {x:left+col*size,y:top+row*size,size,cx:left+(col+.5)*size,cy:top+(row+.5)*size};
     };
     const a=squareGeometry(from),b=squareGeometry(to);
     clearSuggestion();
