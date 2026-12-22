@@ -5,7 +5,7 @@ await rm(target,{recursive:true,force:true});await mkdir(target,{recursive:true}
 const manifestPath=resolve(target,"manifest.json"),manifest=JSON.parse(await readFile(manifestPath,"utf8"));
 if(manifest.manifest_version!==3||!manifest.side_panel?.default_path)throw new Error("Safari package requires the extension popup entry.");
 const popup=manifest.side_panel.default_path;if(!(await readFile(resolve(target,popup),"utf8")).includes('<div id="app"></div>'))throw new Error("Safari popup entry point is invalid.");
-delete manifest.minimum_chrome_version;delete manifest.side_panel;delete manifest.background;delete manifest.optional_host_permissions;manifest.content_scripts=[{matches:["https://*/*","http://*/*"],js:["board-reader.js"],run_at:"document_idle"}];
+delete manifest.minimum_chrome_version;delete manifest.side_panel;delete manifest.background;delete manifest.optional_host_permissions;manifest.permissions=(manifest.permissions??[]).filter(p=>p!=="offscreen");await rm(resolve(target,"offscreen.html"),{force:true});manifest.content_scripts=[{matches:["https://*/*","http://*/*"],js:["board-reader.js"],run_at:"document_idle"}];
 manifest.permissions=[...new Set([...(manifest.permissions??[]).filter(p=>p!=="sidePanel"&&p!=="scripting"),"storage","unlimitedStorage"])];
 manifest.action={...(manifest.action??{}),default_title:"Open Humanized Chess",default_popup:popup};
 manifest.browser_specific_settings={...(manifest.browser_specific_settings??{}),safari:{...(manifest.browser_specific_settings?.safari??{}),strict_min_version:"17.0"}};
