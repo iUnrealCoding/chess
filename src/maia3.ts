@@ -19,7 +19,7 @@ async function download(onProgress:DownloadProgress):Promise<Blob>{
  const reader=response.body.getReader(),chunks:Uint8Array[]=[];let received=0;
  while(true){const item=await reader.read();if(item.done)break;if(item.value){received+=item.value.byteLength;if(received>MAIA3_MODEL_BYTES){await reader.cancel();throw new Error("Unexpected model size; partial download discarded.");}chunks.push(item.value);onProgress(received,MAIA3_MODEL_BYTES);}}
  if(received!==MAIA3_MODEL_BYTES)throw new Error("Model size mismatch. Expected "+MAIA3_MODEL_BYTES+" bytes, received "+received+".");
- const blob=new Blob(chunks as BlobPart[],{type:"application/octet-stream"});await writeBlob(blob);return blob;
+ const parts=chunks.map(chunk=>chunk.buffer.slice(chunk.byteOffset,chunk.byteOffset+chunk.byteLength) as ArrayBuffer);const blob=new Blob(parts,{type:"application/octet-stream"});await writeBlob(blob);return blob;
 }
 export class Maia3Model{
  private session:ort.InferenceSession|null=null;private loading:Promise<void>|null=null;

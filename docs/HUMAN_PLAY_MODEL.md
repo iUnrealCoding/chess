@@ -1,26 +1,24 @@
 # Human Play Model
 
-The goal is not to imitate a single stereotype or inject random blunders. The goal is a coherent, learnable chess identity whose decisions remain chess-sound.
+## Active decision pipeline
 
-## Decision pipeline
+1. **Position history:** encode the current position and the seven preceding positions using Maia3's official 8-position, 12-channel board token format.
+2. **Rating conditioning:** pass the AI target rating and opponent rating into Maia3-79M on every inference call. Both values use the Lichess rating scale.
+3. **Human policy:** Maia3-79M produces logits for 4,352 source/destination/promotion labels. Illegal moves are masked and only legal moves can be sampled.
+4. **Calibrated sampling:** temperature and nucleus sampling preserve the model's human move distribution. The settings are provisional until measured against held-out 2100 Lichess games.
+5. **Value safeguard:** Maia3's own WDL head may check a small number of successor positions after a substantial think. It is not replaced by Stockfish evaluation.
+6. **Clock policy:** a local think-time distribution uses policy entropy, legal-move count, check status, time control, remaining clock, increment, previous think-time history, opening familiarity, fatigue and scramble reserve.
+7. **Learning:** game archive, opponent tendencies and stable style preferences remain local. The current Maia3 checkpoint is not fine-tuned by these memories.
 
-1. **Position snapshot:** legal mobility, check status, material phase, king safety proxies, pawn structure, development and move history.
-2. **Candidate generation:** Stockfish MultiPV produces objectively strong candidate continuations.
-3. **Safety gate:** reject candidates outside the configured centipawn-loss budget; preserve forced mates and unique defenses.
-4. **Human preference model:** rank the remaining moves using development, central control, king safety, piece activity, recapture logic, simplicity, risk appetite and style.
-5. **Consistency model:** blend current preferences with long-term identity so the style does not swing wildly between moves.
-6. **Clock policy:** allocate real engine search time from legal mobility, check, material phase, remaining clock and increment.
-7. **Learning:** store game-level observations and update opponent tendencies gradually, with decay and bounded updates.
+## Engine separation
 
-## Human realism features to add in subsequent milestones
+Maia3 is the primary move selector. Stockfish remains available only when the user explicitly requests analysis. It is not called to choose the AI's move, and its UCI Elo limiter is not used to shape gameplay.
 
-- Opening familiarity and repertoire comfort, without a brittle fixed book.
-- Plan persistence: identify a strategic plan and reward moves that advance it.
-- Opponent adaptation: estimate tactical appetite, exchange preferences, king safety habits and time-pressure tendencies from completed games.
-- Risk calibration: alter practical choices according to score, clock and position complexity.
-- Memory confidence: distinguish repeated evidence from one-off behavior and decay stale observations.
-- Human explanation layer: explain a move in terms of plans, threats and trade-offs rather than pretending to expose private thoughts.
-- Strength calibration: estimate actual playing strength from batches of games at fixed time controls and publish confidence intervals rather than claiming that a UCI Elo knob equals a human rating.
+## Model limitations
+
+The published Maia3-79M ONNX conversion exposes policy and WDL outputs, not the ponder output. Therefore think time is derived by the extension's local clock controller, not claimed as a native Maia3 think-time head. Maia3's input contract accepts eight board snapshots and both ratings; time-control metadata, live clocks and previous think-time history are consumed by the local controller, not by the model itself.
+
+Maia3 was trained on Lichess human games and is a human move predictor, not a maximum-strength chess engine. A 2200 setting is a Lichess rating-conditioning target, not a measured 2200 rating or a FIDE conversion. ACPL, blunder rate and performance must be measured with match batches.
 
 ## Safety and integrity
 

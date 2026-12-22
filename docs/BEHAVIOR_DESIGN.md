@@ -2,7 +2,7 @@
 
 ## Product promise
 
-Humanized Chess is openly identified as AI. Its goal is not to claim that it is human; it is to make private games feel like playing a coherent, thoughtful human opponent. Its configurable strength target is capped at 2200. The number selected in the UI is not a certified rating until match testing supports it.
+Humanized Chess is openly identified as AI. Maia3-79M is the primary human move policy, conditioned on AI and opponent Lichess ratings. Its configurable target is capped at 2200 on the Lichess scale; this is not a certified rating until match testing supports it.
 
 ## Principles
 
@@ -69,7 +69,7 @@ Store observations as counts plus sample size and confidence. Do not label a pla
 
 ## Clock model
 
-The clock policy should reserve time for later critical positions and account for increment, remaining time, phase, branching factor, check, tactical volatility and uncertainty between candidates. Search time is not a fixed personality animation. If the engine cannot finish before flag fall, it must return the best legal move already found.
+The clock policy should reserve time for later critical positions and account for increment, remaining time, phase, branching factor, check, tactical volatility and policy uncertainty. It samples a whole-second distribution and uses actual elapsed time. The Maia3 model does not receive clocks as native inputs; the extension's local controller handles clock state separately.
 
 ## Calibration
 

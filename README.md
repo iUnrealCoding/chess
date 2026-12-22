@@ -4,13 +4,13 @@ A local-first Chromium Manifest V3 side-panel extension for private chess games,
 
 ## Product goals
 
-- Adjustable target strength from 1400 to 2200 UCI Elo.
+- Adjustable Maia3 target rating from 1400 to 2200 on the Lichess rating scale.
 - Maia3-79M human move prediction is the primary move selector, conditioned on AI and opponent Lichess ratings.
 - Maia policy sampling with local clock-aware think-time scheduling; Maia value head is used only for optional one-ply safety checks.
 - Strategic plan recognition for development, central control, king safety, open files, passed pawns and king attacks.
 - Adaptive personality with gradual learning across completed games.
 - Opponent tendency summaries stored locally.
-- Position-complexity and clock-aware engine search budgets.
+- Position-complexity and clock-aware think-time distributions; Stockfish is not used to select moves.
 - Bullet, blitz, rapid and classical time controls.
 - Play as White or Black with a rotated board, local clocks, and undo/new-game controls.
 - White-perspective evaluation bar, MultiPV position analysis and move explanations.
