@@ -14,6 +14,7 @@ let selected: string | null = null;
 let busy = false;
 let elo = 1800;
 let style: Style = "adaptive";
+let humanSide: "w" | "b" = "w";
 let memory: AppMemory = emptyMemory();
 let clock: ClockState = createClock(TIME_CONTROLS.rapid);
 clock.active = "w";
@@ -53,7 +54,24 @@ function gameStatus(): string {
   if (game.isCheckmate()) return `Checkmate. ${game.turn() === "w" ? "Black" : "White"} wins.`;
   if (game.isDraw()) return "Draw";
   if (game.isCheck()) return "Check";
-  return game.turn() === "w" ? "Your move" : "AI thinking";
+  return game.turn() === humanSide ? "Your move" : "AI thinking";
+}
+
+function renderBoard(): string {
+  const board=game.board();
+  const rows=humanSide==="w" ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+  const cols=humanSide==="w" ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+  const legal=selected ? game.moves({ square:selected as never, verbose:true }) : [];
+  const targets=new Set(legal.map(move=>move.to));
+  return rows.map((r,displayRow)=>cols.map((col,displayCol)=>{
+    const piece=board[r][col];
+    const square="abcdefgh"[col]+(8-r);
+    const light=(r+col)%2===0;
+    const pieceKey=piece?(piece.color==="w"?"w":"b")+piece.type:"";
+    const active=selected===square;
+    const target=targets.has(square);
+    return `<button class="square ${light?"light":"dark"} ${active?"selected":""} ${target?"target":""}" data-square="${square}" aria-label="${square} ${pieceKey}">${piece?glyph[pieceKey]:""}${displayCol===0?`<small>${8-r}</small>`:""}${displayRow===7?`<i>${"abcdefgh"[col]}</i>`:""}</button>`;
+  })).join("").join("");
 }
 
 function render() {
@@ -65,17 +83,11 @@ function render() {
   app.innerHTML = `
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
     <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
-    <section class="clocks"><div class="clock-card ${clock.active==="w"?"active":""}"><small>YOU · WHITE</small><strong id="white-clock">${formatTime(clock.whiteMs)}</strong></div><div class="clock-card ${clock.active==="b"?"active":""}"><small>AI · BLACK</small><strong id="black-clock">${formatTime(clock.blackMs)}</strong></div></section>
-    <section class="board" aria-label="Chessboard">${board.flatMap((row,r)=>row.map((piece,c)=>{
-      const square = "abcdefgh"[c] + (8-r);
-      const light = (r+c)%2===0;
-      const active = selected===square;
-      const target = targets.has(square);
-      const pieceKey = piece ? (piece.color==="w"?"w":"b")+piece.type : "";
-      return `<button class="square ${light?"light":"dark"} ${active?"selected":""} ${target?"target":""}" data-square="${square}" aria-label="${square} ${pieceKey}">${piece?glyph[pieceKey]:""}${c===0?`<small>${8-r}</small>`:""}${r===7?`<i>${"abcdefgh"[c]}</i>`:""}</button>`;
-    })).join("")}</section>
+    <section class="clocks"><div class="clock-card ${clock.active===humanSide?"active":""}"><small>YOU · ${humanSide==="w"?"WHITE":"BLACK"}</small><strong id="white-clock">${formatTime(humanSide==="w"?clock.whiteMs:clock.blackMs)}</strong></div><div class="clock-card ${clock.active!==humanSide && clock.active!==null?"active":""}"><small>AI · ${humanSide==="w"?"BLACK":"WHITE"}</small><strong id="black-clock">${formatTime(humanSide==="w"?clock.blackMs:clock.whiteMs)}</strong></div></section>
+    <section class="board" aria-label="Chessboard">${renderBoard()}</section>
     <section class="controls">
       <label>Strength <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>
+      <label>Your colour<select id="human-side"><option value="w">White</option><option value="b">Black</option></select></label>
       <label>Playing identity<select id="style"><option value="adaptive">Adaptive</option><option value="universal">Universal</option><option value="attacking">Attacking</option><option value="positional">Positional</option><option value="technical">Technical</option></select></label>
       <label>Time control<select id="time-control"><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
       <div class="actions"><button id="new-game" class="primary">New game</button><button id="undo">Undo turn</button><button id="analyse">Analyse</button></div>
@@ -87,6 +99,7 @@ function render() {
     <section class="panel"><div class="panel-title">Recent games</div>${recentGames.length ? recentGames.map(item=>`<div class="game-row"><div><b>${escapeHtml(item.opening || "Unclassified")}</b><small>${new Date(item.playedAt).toLocaleDateString()} · ${item.plies} plies</small></div><strong>${item.result}</strong><button data-load-game="${escapeHtml(item.id)}">Load</button></div>`).join("") : '<div class="muted">Completed games will be saved locally on this device.</div>'}</section>
     <footer>AI opponent · Local processing · Maximum configured strength 2200 Elo</footer>`;
   (document.querySelector("#style") as HTMLSelectElement).value = style;
+  (document.querySelector("#human-side") as HTMLSelectElement).value = humanSide;
   (document.querySelector("#time-control") as HTMLSelectElement).value = timeControlName;
   document.querySelectorAll<HTMLButtonElement>("[data-square]").forEach(button => button.addEventListener("click", () => onSquare(button.dataset.square!)));
   document.querySelector<HTMLInputElement>("#elo")!.addEventListener("input", async event => {
@@ -95,6 +108,7 @@ function render() {
     await engine.configure(elo);
   });
   document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; });
+  document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; clock.active=game.turn(); lastClockTick=Date.now(); render(); if (!game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
   document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { timeControlName=(event.target as HTMLSelectElement).value; });
   document.querySelector("#new-game")!.addEventListener("click", newGame);
   document.querySelector("#undo")!.addEventListener("click", undo);
@@ -107,14 +121,14 @@ function render() {
 }
 
 function onSquare(square: string) {
-  if (busy || game.isGameOver() || flaggedSide) return;
+  if (busy || game.isGameOver() || flaggedSide || game.turn()!==humanSide) return;
   if (selected) {
     const move = game.moves({ square: selected as never, verbose: true }).find(candidate => candidate.to===square);
     if (move) {
       try {
         game.move({ from:selected, to:square, promotion:"q" });
-        clock.whiteMs += clock.incrementMs;
-        clock.active = "b";
+        if (humanSide==="w") clock.whiteMs += clock.incrementMs; else clock.blackMs += clock.incrementMs;
+        clock.active = humanSide==="w"?"b":"w";
         selected=null;
         render();
         if (game.isGameOver()) { void finishGame(); render(); return; }
@@ -131,20 +145,22 @@ function onSquare(square: string) {
 async function aiMove() {
   if (game.isGameOver() || flaggedSide) return;
   busy=true;
-  clock.active="b";
+  const aiSide=game.turn();
+  if (aiSide===humanSide) { busy=false; return; }
+  clock.active=aiSide;
   render();
   try {
     await engine.configure(elo);
     const moveNumber = Number(game.fen().split(" ")[5] ?? "1");
-    const budget = chooseThinkBudget(game.fen(), clock, "b", moveNumber);
+    const budget = chooseThinkBudget(game.fen(), clock, aiSide, moveNumber);
     const lines = await engine.analyse(game.fen(), budget, 5);
     if (flaggedSide) return;
     const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), game.history());
     if (uci) {
       const explanation = explainHumanMove(game.fen(),uci);
       game.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] as "q" | "r" | "b" | "n" | undefined });
-      clock.blackMs += clock.incrementMs;
-      clock.active = "w";
+      if (aiSide==="w") clock.whiteMs += clock.incrementMs; else clock.blackMs += clock.incrementMs;
+      clock.active = humanSide;
       lastAnalysis = `${explanation} Compared ${lines.length} strong candidate lines; search budget ${(budget/1000).toFixed(1)}s. The human-style choice stayed within its evaluation-loss limit.`;
     } else {
       lastAnalysis = "The engine returned no legal move. Please restart the game and check the local engine installation.";
@@ -169,7 +185,7 @@ async function finishGame() {
   const pgn=game.pgn();
   const opening=identifyOpening(pgn);
   const verbose=game.history({ verbose:true });
-  const userMoves=verbose.filter(move=>move.color==="w");
+  const userMoves=verbose.filter(move=>move.color===humanSide);
   const observations={
     userCaptures:userMoves.filter(move=>Boolean(move.captured)).length,
     userChecks:userMoves.filter(move=>move.san.includes("+")||move.san.includes("#")).length,
@@ -198,8 +214,8 @@ function newGame() {
   if (isPrivateGame && game.history().length && !archived) void finishGame();
   game=new Chess();
   game.header("Event","Humanized Chess Private Game");
-  game.header("White","You");
-  game.header("Black","Humanized Chess AI");
+  game.header("White",humanSide==="w"?"You":"Humanized Chess AI");
+  game.header("Black",humanSide==="b"?"You":"Humanized Chess AI");
   game.header("Result","*");
   selected=null;
   flaggedSide=null;
@@ -210,12 +226,14 @@ function newGame() {
   lastClockTick=Date.now();
   lastAnalysis="New game. The AI will adapt its actual search budget to the position and clock.";
   render();
+  if (humanSide==="b") void aiMove();
 }
 
 function undo() {
   if (busy || archived || !game.history().length) return;
+  const plies=game.history().length;
   game.undo();
-  if (game.turn()==="b" && game.history().length) game.undo();
+  if (plies>=2) game.undo();
   selected=null;
   flaggedSide=null;
   archived=false;
@@ -223,6 +241,7 @@ function undo() {
   clock.active=game.turn();
   lastClockTick=Date.now();
   render();
+  if (!game.isGameOver() && game.turn()!==humanSide) void aiMove();
 }
 
 async function analyse() {
@@ -296,12 +315,12 @@ function tickClock() {
     clock.blackMs=Math.max(0,clock.blackMs-delta);
     if (clock.blackMs===0) { flaggedSide="b"; void finishGame(); render(); }
   }
-  const white=document.querySelector("#white-clock");
-  const black=document.querySelector("#black-clock");
-  if (white) white.textContent=formatTime(clock.whiteMs);
-  if (black) black.textContent=formatTime(clock.blackMs);
-  document.querySelector(".clock-card")?.classList.toggle("active",clock.active==="w");
-  document.querySelectorAll(".clock-card")[1]?.classList.toggle("active",clock.active==="b");
+  const humanClock=document.querySelector("#white-clock");
+  const aiClock=document.querySelector("#black-clock");
+  if (humanClock) humanClock.textContent=formatTime(humanSide==="w"?clock.whiteMs:clock.blackMs);
+  if (aiClock) aiClock.textContent=formatTime(humanSide==="w"?clock.blackMs:clock.whiteMs);
+  document.querySelector(".clock-card")?.classList.toggle("active",clock.active===humanSide);
+  document.querySelectorAll(".clock-card")[1]?.classList.toggle("active",clock.active!==humanSide && clock.active!==null);
 }
 
 void loadMemory().then(value=>{memory=value; render();}).catch(error=>{lastAnalysis=`Local memory could not be loaded: ${String(error)}`;render();});
