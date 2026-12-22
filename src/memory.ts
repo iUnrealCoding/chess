@@ -16,10 +16,15 @@ export type ArchivedGame = {
   notes: string[];
 };
 
+export type OpeningRepertoireEntry={prefix:string;move:string;opening:string;games:number;points:number;wins:number;draws:number;losses:number;updatedAt:string};
+export type OpeningTrap={prefix:string;move:string;opening:string;count:number;updatedAt:string};
+
 export type AppMemory = {
   profile: HumanProfile;
   games: ArchivedGame[];
   calibrationGames: CalibrationRecord[];
+  openingRepertoire: OpeningRepertoireEntry[];
+  openingTraps: OpeningTrap[];
   version: 1;
 };
 
@@ -40,7 +45,9 @@ export function emptyMemory(): AppMemory {
       styleWeights: { attacking: 0.2, positional: 0.25, technical: 0.2, universal: 0.35 }
     },
     games: [],
-    calibrationGames: []
+    calibrationGames: [],
+    openingRepertoire: [],
+    openingTraps: []
   };
 }
 
@@ -58,7 +65,7 @@ export async function loadMemory(): Promise<AppMemory> {
       timeControl:game.timeControl ?? "rapid"
     };
   });
-  return { ...emptyMemory(), ...value, profile: { ...emptyMemory().profile, ...value.profile }, games, calibrationGames:value.calibrationGames ?? [] };
+  return { ...emptyMemory(), ...value, profile: { ...emptyMemory().profile, ...value.profile }, games, calibrationGames:value.calibrationGames ?? [], openingRepertoire:value.openingRepertoire ?? [], openingTraps:value.openingTraps ?? [] };
 }
 
 export async function saveMemory(memory: AppMemory): Promise<void> {
@@ -76,6 +83,22 @@ export function archiveGame(memory: AppMemory, game: ArchivedGame): AppMemory {
     profile.preferredOpenings = { ...profile.preferredOpenings, [game.opening]: (profile.preferredOpenings[game.opening] ?? 0) + 1 };
   }
   return { ...memory, games, profile };
+}
+
+export function recordOpeningChoice(memory:AppMemory,choice:{prefix:string;move:string;opening:string;score:number}):AppMemory {
+  const key=choice.prefix+"|"+choice.move;
+  const current=memory.openingRepertoire.find(item=>item.prefix+"|"+item.move===key);
+  const win=choice.score>=.75,draw=choice.score>=.25&&choice.score<.75,loss=choice.score<.25;
+  const updated:OpeningRepertoireEntry=current
+    ? {...current,games:current.games+1,points:current.points+choice.score,wins:current.wins+(win?1:0),draws:current.draws+(draw?1:0),losses:current.losses+(loss?1:0),updatedAt:new Date().toISOString()}
+    : {prefix:choice.prefix,move:choice.move,opening:choice.opening,games:1,points:choice.score,wins:win?1:0,draws:draw?1:0,losses:loss?1:0,updatedAt:new Date().toISOString()};
+  return {...memory,openingRepertoire:[...memory.openingRepertoire.filter(item=>item.prefix+"|"+item.move!==key),updated].slice(-500)};
+}
+
+export function recordOpeningTrap(memory:AppMemory,trap:{prefix:string;move:string;opening:string}):AppMemory {
+  const key=trap.prefix+"|"+trap.move,current=memory.openingTraps.find(item=>item.prefix+"|"+item.move===key);
+  const updated:OpeningTrap=current?{...current,count:current.count+1,updatedAt:new Date().toISOString()}:{...trap,count:1,updatedAt:new Date().toISOString()};
+  return {...memory,openingTraps:[...memory.openingTraps.filter(item=>item.prefix+"|"+item.move!==key),updated].slice(-200)};
 }
 
 export function exportGamesAsJson(memory: AppMemory): string {
@@ -119,5 +142,5 @@ export function recordCalibrationGame(memory: AppMemory, game: CalibrationRecord
 }
 
 export function resetLearningProfile(memory: AppMemory): AppMemory {
-  return { ...memory, profile:emptyMemory().profile };
+  return { ...memory, profile:emptyMemory().profile, openingRepertoire:[], openingTraps:[] };
 }
