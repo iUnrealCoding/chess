@@ -71,9 +71,12 @@ export function chooseHumanMove(
 
 function evaluationLoss(best: EngineLine, candidate: EngineLine): number {
   if (best.mate !== null) {
-    if (candidate.mate === null) return 10_000;
-    if (Math.sign(best.mate) !== Math.sign(candidate.mate)) return 10_000;
-    return Math.max(0, Math.abs(candidate.mate) - Math.abs(best.mate)) * 100;
+    if (best.mate > 0) {
+      if (candidate.mate === null || candidate.mate < 0) return 10_000;
+      return Math.max(0, Math.abs(candidate.mate) - Math.abs(best.mate)) * 100;
+    }
+    if (candidate.mate === null || candidate.mate > 0) return 0;
+    return Math.max(0, Math.abs(best.mate) - Math.abs(candidate.mate)) * 100;
   }
   if (candidate.mate !== null) return candidate.mate > 0 ? 0 : 10_000;
   return Math.max(0, best.score - candidate.score);
