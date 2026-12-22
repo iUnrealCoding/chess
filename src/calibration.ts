@@ -49,9 +49,10 @@ export function estimateStrength(games: RatedGame[], timeControl?: string): Stre
   const scoreRate = score / valid.length;
   const averageOpponent = valid.reduce((sum, game) => sum + game.opponentElo, 0) / valid.length;
   const estimatedElo = Math.round(averageOpponent + performanceDifference(scoreRate));
-  const variance = scoreRate * (1 - scoreRate);
-  const standardError = Math.round(400 / (Math.LN10 * Math.max(0.01, scoreRate * (1 - scoreRate)))
-    * Math.sqrt(variance / valid.length));
+  // Clamp only the uncertainty calculation: perfect finite samples still have uncertainty.
+  const uncertaintyRate = Math.max(0.01, Math.min(0.99, scoreRate));
+  const variance = uncertaintyRate * (1 - uncertaintyRate);
+  const standardError = Math.round(400 / (Math.LN10 * Math.sqrt(Math.max(1e-8, variance * valid.length))));
   const margin = 1.96 * standardError;
   const whiteGames=valid.filter(game=>game.aiColor==="w").length;
   const blackGames=valid.filter(game=>game.aiColor==="b").length;
