@@ -61,13 +61,15 @@ jobs:
         run: node scripts/test-online-chess-browser.mjs
 
   safari-ios-unsigned:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     name: Build unsigned iOS Safari IPA
     needs: build
     runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -95,7 +97,7 @@ jobs:
             echo "IPA already matches the repository copy."
           else
             git commit -m "Publish unsigned iOS IPA [skip ci]"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
           fi
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
