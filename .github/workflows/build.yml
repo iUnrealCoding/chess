@@ -49,6 +49,12 @@ jobs:
         env:
           SUPABASE_URL: https://myewrnalnfibllwrylhs.supabase.co
           SUPABASE_PUBLISHABLE_KEY: sb_publishable_LzJJSNEiNhTiE2AujDhssw_nGxZRM8L
+      - name: Install Playwright for browser-level testing
+        run: npm install --no-save --package-lock=false playwright@1.57.0
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test production site in two real browser contexts
+        run: node scripts/test-online-chess-browser.mjs
 
   safari-ios-unsigned:
     if: github.event_name == 'push'
