@@ -305,7 +305,7 @@ async function detectCurrentBoard():Promise<void>{
     const scaleX=viewport.width/(visual.frame?.width??bitmap.width),scaleY=viewport.height/(visual.frame?.height??bitmap.height);bitmap.close();
     const rect={x:visual.corners.x0*scaleX,y:visual.corners.y0*scaleY,width:(visual.corners.x1-visual.corners.x0)*scaleX,height:(visual.corners.y1-visual.corners.y0)*scaleY};
     let chosenTurn=domTurn??previous?.turn??visualTurn;
-    let confirmed=Boolean(domTurn)||Boolean(previous?.turnConfirmed)||turnConfirmed;
+    let confirmed=Boolean(domTurn)||Boolean(previous?.turnConfirmed);
     if(previous&&previous.fen.split(" ")[0]!==visual.placement&&!domTurn){
       chosenTurn=previous.turn==="w"?"b":"w";
       confirmed=true;
