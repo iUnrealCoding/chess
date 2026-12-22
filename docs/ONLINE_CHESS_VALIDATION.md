@@ -24,7 +24,8 @@ The production function now runs as a narrowly scoped SECURITY DEFINER RPC. It r
 - [x] Join RPC does not grant authenticated clients direct UPDATE access to `chess_rooms`.
 - [x] Two alternating legal moves (e4 and e5) were persisted through the service-role-only move RPC in a rolled-back SQL transaction; no test rows were retained.
 - [x] Direct client execution of the move-write RPC is revoked.
-- [x] Edge Function verifies the user's JWT, player identity, turn, UCI format, and move legality before persisting a move.
+- [x] Edge Function verifies the user's JWT, player identity, turn, UCI format, and move legality before persisting a move. Illegal chess.js moves are normalized to HTTP 422 rather than leaking an internal exception as HTTP 400.
+- [x] A production smoke-test script now exercises two independent anonymous sessions, room creation/join, CORS, turn enforcement, illegal moves, checkmate, and participant move-history reads.
 - [x] Anonymous database-role grants are revoked from both chess tables.
 - [x] Authenticated clients cannot insert, update, or delete move rows directly; room deletion is also revoked.
 - [ ] Exercise the deployed Edge Function with two real authenticated browser sessions.
