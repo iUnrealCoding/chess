@@ -20,6 +20,7 @@ clock.active = "w";
 let timeControlName = "rapid";
 let flaggedSide: "w" | "b" | null = null;
 let archived = false;
+let isPrivateGame = true;
 let lastClockTick = Date.now();
 let lastAnalysis = "The engine is ready for a private game.";
 
@@ -160,7 +161,7 @@ async function aiMove() {
 }
 
 async function finishGame() {
-  if (archived) return;
+  if (archived || !isPrivateGame) return;
   archived=true;
   clock.active=null;
   const result=currentResult();
@@ -174,7 +175,7 @@ async function finishGame() {
     userChecks:userMoves.filter(move=>move.san.includes("+")||move.san.includes("#")).length,
     userEarlyQueenMoves:userMoves.filter((move,index)=>move.piece==="q"&&index<5).length,
     userCastles:userMoves.filter(move=>move.flags.includes("k")||move.flags.includes("q")).length,
-    aiStyle:style,
+    aiStyle:result==="*" ? undefined : style,
     aiResult:result==="0-1"?1:result==="1-0"?0:0.5
   };
   memory.profile=learnFromGame(memory.profile,observations);
@@ -194,7 +195,7 @@ async function finishGame() {
 }
 
 function newGame() {
-  if (game.history().length && !archived && (game.isGameOver() || flaggedSide)) void finishGame();
+  if (isPrivateGame && game.history().length && !archived) void finishGame();
   game=new Chess();
   game.header("Event","Humanized Chess Private Game");
   game.header("White","You");
@@ -203,6 +204,7 @@ function newGame() {
   selected=null;
   flaggedSide=null;
   archived=false;
+  isPrivateGame=true;
   clock=createClock(TIME_CONTROLS[timeControlName]);
   clock.active="w";
   lastClockTick=Date.now();
@@ -211,7 +213,7 @@ function newGame() {
 }
 
 function undo() {
-  if (busy || !game.history().length) return;
+  if (busy || archived || !game.history().length) return;
   game.undo();
   if (game.turn()==="b" && game.history().length) game.undo();
   selected=null;
@@ -224,8 +226,10 @@ function undo() {
 }
 
 async function analyse() {
+  if (busy) return;
+  busy=true;
   const note=document.querySelector("#analysis");
-  if (!note) return;
+  if (!note) { busy=false; return; }
   const previousActive=clock.active;
   clock.active=null;
   note.textContent="Analysing position…";
@@ -236,6 +240,7 @@ async function analyse() {
   } catch (error) { lastAnalysis=`Analysis error: ${String(error)}`; }
   clock.active=previousActive;
   lastClockTick=Date.now();
+  busy=false;
   const target=document.querySelector("#analysis");
   if (target) target.textContent=lastAnalysis;
 }
@@ -261,6 +266,7 @@ async function importPgn(event: Event) {
     const imported=new Chess();
     imported.loadPgn(pgn);
     game=imported;
+    isPrivateGame=false;
     flaggedSide=null; archived=false; selected=null; clock.active=null;
     lastAnalysis="PGN imported locally. You can review the position, export it, or start a new private game.";
     render();
@@ -272,7 +278,7 @@ function loadArchivedGame(id: string) {
   try {
     const loaded=new Chess();
     loaded.loadPgn(archivedGame.pgn);
-    game=loaded; selected=null; flaggedSide=null; archived=true; clock.active=null;
+    game=loaded; isPrivateGame=false; selected=null; flaggedSide=null; archived=true; clock.active=null;
     lastAnalysis=`Loaded archived game: ${archivedGame.opening} · ${archivedGame.result}`;
     render();
   } catch { lastAnalysis="This archived game could not be loaded."; render(); }
