@@ -3,6 +3,7 @@
 if (chrome.sidePanel?.setPanelBehavior) {
   chrome.runtime.onInstalled.addListener(() => {
     chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+    void stopAutoPlay("Extension updated. Start a fresh session after scanning the current board.");
   });
   chrome.action.onClicked.addListener((tab) => {
     if (tab.windowId !== undefined) chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => undefined);
@@ -203,4 +204,8 @@ chrome.tabs.onRemoved.addListener(tabId => {
     const remaining = sessions.filter(session => session.tabId !== tabId);
     if (remaining.length !== sessions.length) await chrome.storage.local.set({ humanizedChessExternalGames: remaining });
   }).catch(() => undefined);
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  void stopAutoPlay("Browser restarted. Scan the live board and start a fresh session.");
 });
