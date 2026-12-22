@@ -10,7 +10,7 @@ manifest.permissions=[...new Set([...(manifest.permissions??[]).filter(p=>p!=="s
 manifest.action={...(manifest.action??{}),default_title:"Open Humanized Chess",default_popup:popup};
 manifest.browser_specific_settings={...(manifest.browser_specific_settings??{}),safari:{...(manifest.browser_specific_settings?.safari??{}),strict_min_version:"17.0"}};
 await writeFile(manifestPath,JSON.stringify(manifest,null,2)+"\n");
-const required=["manifest.json",popup,"background.js","board-reader.js","engine/stockfish-19-lite-single.js","engine/stockfish-19-lite-single.wasm"];
+const required=["manifest.json",popup,"background.js","board-reader.js","models/chess-tiles-v2.onnx","engine/stockfish-19-lite-single.js","engine/stockfish-19-lite-single.wasm"];
 for(const item of required){try{await readFile(resolve(target,item));}catch(error){throw new Error("Safari package missing "+item+": "+String(error));}}
 const assets=await readdir(resolve(target,"assets"));if(!assets.some(n=>n.endsWith(".js"))||!assets.some(n=>n.endsWith(".css")))throw new Error("Built popup assets are missing.");
 const ort=await readdir(resolve(target,"ort"));if(!ort.some(n=>n.startsWith("ort-wasm")&&n.endsWith(".wasm")))throw new Error("Local ONNX Runtime WASM assets are missing.");
