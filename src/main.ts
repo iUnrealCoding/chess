@@ -285,7 +285,7 @@ async function aiMove() {
       const first=chosen.uci;
       const limit=thinkBudgetMs>=30000?4:thinkBudgetMs>=5000?2:1;
       const shortlist=[chosen,...prediction.candidates.filter(item=>item.uci!==first).slice(0,limit-1)];
-      let verifiedChoice:typeof chosen=null;
+      let verifiedChoice:typeof chosen|null=null;
       for(const candidate of shortlist){
         if(Date.now()>=deadline)break;
         if(await verifyCandidateWithMaia(historyUci,candidate,thinkBudgetMs,deadline)){verifiedChoice=candidate;break;}
