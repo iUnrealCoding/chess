@@ -42,7 +42,9 @@ For every time control and strength setting:
 - Google Chrome 114+ unpacked installation on desktop.
 - Side panel opens from the extension action.
 - Fresh install and storage migration.
-- Board input, promotion, undo, new game and flag fall.
+- Board input, all four promotion choices, undo with exact clock restoration, new game and flag fall.
+- Confirm side and time-control settings lock as soon as a private game starts, including before the AI's first move.
+- Force an inference failure, verify elapsed time is charged, the clock pauses, and the explicit retry or cached-model reload path works.
 - PGN import/export and local archive.
 - Engine startup failure has a visible recovery message.
 - Keyboard focus and accessible square labels.
