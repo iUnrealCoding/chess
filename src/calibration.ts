@@ -33,9 +33,10 @@ export function performanceDifference(scoreRate: number): number {
  * The interval is a normal approximation and should be treated as a
  * calibration aid, not an official federation rating.
  */
-export function estimateStrength(games: RatedGame[]): StrengthEstimate | null {
+export function estimateStrength(games: RatedGame[], timeControl?: string): StrengthEstimate | null {
   const valid = games.filter(game =>
-    Number.isFinite(game.opponentElo)
+    (!timeControl || game.timeControl === timeControl)
+    && Number.isFinite(game.opponentElo)
     && game.opponentElo >= 500
     && game.opponentElo <= 3500
     && (game.result === "win" || game.result === "draw" || game.result === "loss")
