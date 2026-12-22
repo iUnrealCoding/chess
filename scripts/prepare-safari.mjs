@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile, rm, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const source=resolve("dist");
@@ -22,11 +22,15 @@ manifest.action={...(manifest.action??{}),default_title:"Open Humanized Chess",d
 manifest.browser_specific_settings={...(manifest.browser_specific_settings??{}),safari:{...(manifest.browser_specific_settings?.safari??{}),strict_min_version:"15.4"}};
 await writeFile(manifestPath,JSON.stringify(manifest,null,2)+"\n");
 
-const required=["manifest.json",popup,"assets"];
+const required=["manifest.json",popup,"background.js","engine/stockfish-19-lite-single.js","engine/stockfish-19-lite-single.wasm"];
 for(const item of required){
   try{await readFile(resolve(target,item));}
-  catch(error){if(item==="assets")continue;throw new Error("Safari extension package missing "+item+": "+String(error));}
+  catch(error){throw new Error("Safari extension package missing "+item+": "+String(error));}
 }
+const assets=await readdir(resolve(target,"assets"));
+if(!assets.some(name=>name.endsWith(".js"))||!assets.some(name=>name.endsWith(".css")))throw new Error("Built popup JavaScript or CSS assets are missing.");
+const ort=await readdir(resolve(target,"ort"));
+if(!ort.some(name=>name.startsWith("ort-wasm")&&name.endsWith(".wasm")))throw new Error("Local ONNX Runtime WASM files are missing.");
 const finalManifest=JSON.parse(await readFile(manifestPath,"utf8"));
 if(finalManifest.action?.default_popup!==popup||finalManifest.side_panel||finalManifest.background)throw new Error("Safari manifest retained Chrome-only UI/background configuration.");
 if(!finalManifest.permissions.includes("unlimitedStorage"))throw new Error("Safari storage permission is missing.");
