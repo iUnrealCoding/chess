@@ -30,6 +30,10 @@ describe("humanized chess foundations", () => {
     expect(kinds).toContain("central-control");
   });
 
+  it("starts with a coherent universal adaptive identity", () => {
+    expect(derivePersonality(emptyProfile(),"adaptive").style).toBe("universal");
+  });
+
   it("uses learned style weights when adaptive identity is selected", () => {
     const profile={...emptyProfile(),styleWeights:{attacking:0.1,positional:0.7,technical:0.1,universal:0.1}};
     expect(derivePersonality(profile,"adaptive").style).toBe("positional");
