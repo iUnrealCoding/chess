@@ -56,6 +56,8 @@ let boardAnalysisBusy=false;
 let autoPlayEnabled=false;
 let autoPlaySide:"w"|"b"="b";
 let autoPlayBusy=false;
+let autoPlayTabId:number|null=null;
+let autoPlayOrigin:string|null=null;
 let lastAutoPlayedFen="";
 let visualTurn:"w"|"b"="w";
 let boardMonitoringEnabled=false;
@@ -324,13 +326,13 @@ async function detectCurrentBoard():Promise<void>{
 }
 
 async function toggleAutoPlay():Promise<void>{
-  if(autoPlayEnabled){autoPlayEnabled=false;lastAutoPlayedFen="";lastAnalysis="Auto-play stopped.";render();return;}
+  if(autoPlayEnabled){autoPlayEnabled=false;autoPlayTabId=null;autoPlayOrigin=null;lastAutoPlayedFen="";lastAnalysis="Auto-play stopped.";render();return;}
   try{
     const tab=await activeGameTab();
     if(!tab.id||!detectedBoardState||detectedBoardState.status!=="live"||detectedBoardState.tabId!==tab.id||detectedBoardState.origin!==new URL(tab.url||"").origin)throw new Error("Scan the current chessboard first.");
     if(!detectedBoardState.turnConfirmed)throw new Error("Confirm the side to move before enabling autonomous play.");
     if(!maia.isReady)throw new Error("Load the local Maia3 model first.");
-    autoPlayEnabled=true;lastAutoPlayedFen="";lastAnalysis="Autonomous play enabled for this active tab. Moves will be checked against the live board.";render();void maybeAutoPlayDetectedPosition();
+    autoPlayEnabled=true;autoPlayTabId=tab.id;autoPlayOrigin=new URL(tab.url!).origin;lastAutoPlayedFen="";lastAnalysis="Autonomous play enabled for this active tab. Moves will be checked against the live board.";render();void maybeAutoPlayDetectedPosition();
   }catch(error){lastAnalysis=String(error);render();}
 }
 async function maybeAutoPlayDetectedPosition():Promise<void>{
@@ -340,12 +342,20 @@ async function maybeAutoPlayDetectedPosition():Promise<void>{
   autoPlayBusy=true;render();
   try{
     const tab=await activeGameTab();
-    if(!tab.id||tab.id!==state.tabId||new URL(tab.url!).origin!==state.origin)throw new Error("The active tab changed. Auto-play stopped.");
+    if(!tab.id||tab.id!==state.tabId||tab.id!==autoPlayTabId||new URL(tab.url!).origin!==state.origin||state.origin!==autoPlayOrigin)throw new Error("The active tab changed. Auto-play stopped.");
     const position=new Chess(state.fen);
     if(position.isGameOver())throw new Error("The observed game has ended.");
     const history=state.historyUci??[];
-    const prediction=await maia.predict(history,elo,opponentElo,1,state.initialFen??state.fen);
-    const candidate=prediction.candidates[0];if(!candidate)throw new Error("Maia3 returned no legal move.");
+    const temperature=style==="attacking"?1.08:style==="positional"?0.95:style==="technical"?.9:1;
+    const prediction=await maia.predict(history,elo,opponentElo,temperature,state.initialFen??state.fen);
+    if(!prediction.candidates.length)throw new Error("Maia3 returned no legal move.");
+    const safeCandidates=[];
+    for(const option of prediction.candidates.slice(0,3)){
+      const after=await maia.predict([...history,option.uci],opponentElo,elo,1,state.initialFen??state.fen);
+      if(after.wdl.win<.985)safeCandidates.push(option);
+    }
+    if(!safeCandidates.length)throw new Error("The leading Maia3 candidates all fail the tactical safety check. Auto-play stopped instead of guessing.");
+    const candidate=sampleMaiaCandidate(safeCandidates,style==="attacking"?.99:.94)??safeCandidates[0];
     const move=position.move({from:candidate.uci.slice(0,2),to:candidate.uci.slice(2,4),promotion:candidate.uci[4] as "q"|"r"|"b"|"n"|undefined});
     const latest=await chrome.storage.local.get("humanizedChessDetectedBoard");
     if(!autoPlayEnabled||latest.humanizedChessDetectedBoard?.fen!==state.fen)throw new Error("Position changed before the move could be played.");
@@ -380,7 +390,7 @@ async function maybeAutoPlayDetectedPosition():Promise<void>{
     if(!verified)throw new Error("The site did not confirm the move within 6.5 seconds. Auto-play stopped; check the board manually.");
     lastAutoPlayedFen=state.fen;
     lastAnalysis="Verified move: "+move.san+". Maia3 W/D/L "+(prediction.wdl.win*100).toFixed(0)+"/"+(prediction.wdl.draw*100).toFixed(0)+"/"+(prediction.wdl.loss*100).toFixed(0)+".";
-  }catch(error){lastAnalysis="Auto-play paused: "+String(error);autoPlayEnabled=false;}
+  }catch(error){lastAnalysis="Auto-play paused: "+String(error);autoPlayEnabled=false;autoPlayTabId=null;autoPlayOrigin=null;}
   finally{autoPlayBusy=false;render();}
 }
 async function predictCurrentBoardMove():Promise<void>{
