@@ -18,7 +18,7 @@ A local-first Chromium Manifest V3 side-panel extension for private chess games,
 - Persistent settings and a resettable learning profile.
 - A match-calibration panel that records known-rated results by time control, colour and outcome; preliminary estimates require at least 100 color-balanced games.
 - Match-based performance estimation with sample-size and uncertainty reporting.
-- No third-party live-game inspection, overlays, move injection or online-game assistance.
+- User-triggered live board detection in the active browser tab, with local Maia3 position suggestions and no automatic move injection.
 
 ## Online chess test site
 
@@ -26,14 +26,13 @@ A free-tier two-player room prototype is deployed at [humanized-chess-online.ver
 
 The online room service uses the existing Supabase project selected for this test. Before the first player can create a room, enable **Anonymous Sign-Ins** under Supabase Dashboard → Authentication → Providers. No email address is required. The public browser key is a publishable key; database access is restricted by row-level security. The move RPC serializes turns, but this prototype does not yet perform authoritative server-side chess legality validation and is not suitable for competitive or rated play.
 
-### Allow the website in the extension
+### Universal live board reader
 
-1. Build and load the extension.
-2. Open the extension and choose **Manage allowed sites**.
-3. Enter `https://humanized-chess-online.vercel.app` and click **Add site**.
-4. Approve the browser's host-permission prompt, then reload the chess website.
+The extension reads the current chessboard in the active browser tab. In Chrome, press **Detect current game** in the side panel; the extension uses the temporary active-tab permission to inject its local board reader into that tab only. It follows DOM-rendered board changes while the page remains open and updates the detected FEN and side to move. The website does not need to integrate with the extension, send PGN/FEN, or be added to an allowlist.
 
-The extension stores exact site origins and only injects its small, visible indicator on origins the user has explicitly approved. Removing a site unregisters the content script and revokes that optional host permission. The approved-site bridge sends the current PGN/FEN to extension-local storage. The side panel can request a Maia3 move suggestion locally; it does not submit or inject moves into the website. Both players should agree before using suggestions.
+The reader currently supports common DOM-rendered boards, including chessboard elements that expose square coordinates and Chessground-style piece positioning. It does not yet reliably recognize canvas/WebGL-only boards or reconstruct all historical castling/en-passant state from every site's DOM. When a board or side-to-move indicator cannot be identified, it reports that rather than guessing. Maia3 receives the latest detected FEN as the current position; the website is not asked to submit moves and no moves are injected.
+
+Safari uses a static content-script match for web pages. The user must grant the extension website access in Safari for the chess site being tested. Safari's permission model differs from Chrome's, and universal reading on iPhone still requires physical-device testing.
 
 ## Development
 
@@ -92,7 +91,7 @@ See docs/FREE_ONLY_POLICY.md. The extension never uses paid inference providers,
 - If the side panel does not open, reload the unpacked extension from `chrome://extensions` and click its toolbar action.
 - If the model loads slowly or Chrome reports a WebGPU issue, the extension should fall back to its local WebAssembly execution provider. No cloud inference is used.
 - Keep enough free disk space for the 156 MB model and browser working storage. Chrome may impose a lower IndexedDB quota than the device's total free disk space.
-- Do not use this extension on third-party live chess sites. It has no content script or host permission for chess platforms; it is a standalone private-game board.
+- If board detection fails, verify that the extension has access to the active tab. Canvas/WebGL-only boards are not yet supported by the DOM reader.
 
 
 ## iPhone Safari build (unsigned sideload artifact)
