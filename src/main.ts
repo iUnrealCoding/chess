@@ -279,12 +279,12 @@ async function detectCurrentBoard():Promise<void>{
     const visual=await recognizeVisibleBoard(screenshot,turn);
     if(previous?.source==="visual"&&previous.fen.split(" ")[0]!==visual?.placement)turn=previous.turn==="w"?"b":"w";
     if(!visual)throw new Error("No 2D chessboard was found in the visible tab.");
-    if(!visual.reliable)throw new Error("The board was found, but visual confidence is too low ("+(visual.minConfidence*100).toFixed(0)+"% weakest square). Make sure the full board is visible and scan again.");
+    if(!visual.plausible||!visual.reliable)throw new Error("The board was found, but visual confidence is too low ("+(visual.minConfidence*100).toFixed(0)+"% weakest square). Make sure the full board is visible and scan again.");
     const bitmap=await createImageBitmap(await (await fetch(screenshot)).blob());
     const viewportResult=await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>({width:window.innerWidth,height:window.innerHeight})});
     const viewport=viewportResult[0]?.result??{width:bitmap.width,height:bitmap.height};
-    const scaleX=viewport.width/bitmap.width,scaleY=viewport.height/bitmap.height;bitmap.close();
-    const rect={x:visual.corners.x*scaleX,y:visual.corners.y*scaleY,width:visual.corners.width*scaleX,height:visual.corners.height*scaleY};
+    const scaleX=viewport.width/(visual.frame?.width??bitmap.width),scaleY=viewport.height/(visual.frame?.height??bitmap.height);bitmap.close();
+    const rect={x:visual.corners.x0*scaleX,y:visual.corners.y0*scaleY,width:(visual.corners.x1-visual.corners.x0)*scaleX,height:(visual.corners.y1-visual.corners.y0)*scaleY};
     detectedBoardState={version:2,origin:new URL(tab.url!).origin,url:tab.url!,fen:visual.fen.replace(/ [wb] /," "+turn+" "),turn,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,orientation:visual.orientation,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual"};
     await chrome.storage.local.set({humanizedChessDetectedBoard:detectedBoardState});
     await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_VISUAL_BOARD_RECT",rect,orientation:visual.orientation});
