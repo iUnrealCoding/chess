@@ -33,6 +33,23 @@ describe("ExternalGameTracker", () => {
     expect(tracker.get(2, "https://one.test")).toBeNull();
   });
 
+  it("resumes tracking from a manually confirmed resynchronization point", () => {
+    const tracker = new ExternalGameTracker();
+    const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    tracker.observe(9, "https://confirm.test", start);
+    const uncertain = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w - - 0 1";
+    const reset = tracker.observe(9, "https://confirm.test", uncertain);
+    expect(reset.transition).toBe("resync");
+    const confirmedFen = uncertain.replace(" w ", " b ");
+    const confirmed = tracker.confirmPosition(9, "https://confirm.test", confirmedFen);
+    expect(confirmed.status).toBe("tracking");
+    expect(confirmed.historyUci).toEqual([]);
+    const next = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w - e6 0 2";
+    const move = tracker.observe(9, "https://confirm.test", next);
+    expect(move.transition).toBe("single-move");
+    expect(move.lastMoveUci).toBe("e7e5");
+  });
+
   it("resets history when multiple moves or an unexpected position are observed", () => {
     const tracker = new ExternalGameTracker();
     tracker.observe(1, "https://example.test", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
