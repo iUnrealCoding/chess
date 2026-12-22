@@ -59,3 +59,6 @@ Use two separate browser profiles or devices, not two tabs sharing the same anon
 - Validate actual deployment behavior in Chrome, Firefox, Safari, and mobile Safari before calling the service production-ready.
 
 The core two-player room/join/move/checkmate flow has now passed a production Chromium test. This is not a claim that every optional chess feature or every browser is production-validated; use the remaining checklist before expanding the release scope.
+
+
+The iOS build workflow now verifies the generated unsigned IPA and commits it to `releases/Humanized-Chess-iOS-unsigned.ipa` on the build branch, in addition to retaining the Actions artifact. The IPA remains unsigned and must be re-signed for device installation.
