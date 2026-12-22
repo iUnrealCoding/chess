@@ -9,7 +9,8 @@
     "storage",
     "sidePanel",
     "scripting",
-    "activeTab"
+    "activeTab",
+    "offscreen"
   ],
   "background": {
     "service_worker": "background.js",
