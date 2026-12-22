@@ -22,6 +22,7 @@ let timeControlName = "rapid";
 let flaggedSide: "w" | "b" | null = null;
 let archived = false;
 let isPrivateGame = true;
+let gameStarted = false;
 let lastClockTick = Date.now();
 let lastAnalysis = "The engine is ready for a private game.";
 
@@ -56,6 +57,7 @@ function gameStatus(): string {
   if (game.isCheckmate()) return `Checkmate. ${game.turn() === "w" ? "Black" : "White"} wins.`;
   if (game.isDraw()) return "Draw";
   if (game.isCheck()) return "Check";
+  if (!gameStarted) return isPrivateGame ? "Ready · choose settings and start" : "Imported game · analysis mode";
   return game.turn() === humanSide ? "Your move" : "AI thinking";
 }
 
@@ -93,9 +95,9 @@ function render() {
     <section class="board" aria-label="Chessboard">${renderBoard()}</section>
     <section class="controls">
       <label>Strength <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>
-      <label>Your colour<select id="human-side" ${isPrivateGame && game.history().length>0 ? "disabled" : ""}><option value="w">White</option><option value="b">Black</option></select></label>
+      <label>Your colour<select id="human-side" ${isPrivateGame && gameStarted && game.history().length>0 ? "disabled" : ""}><option value="w">White</option><option value="b">Black</option></select></label>
       <label>Playing identity<select id="style"><option value="adaptive">Adaptive</option><option value="universal">Universal</option><option value="attacking">Attacking</option><option value="positional">Positional</option><option value="technical">Technical</option></select></label>
-      <label>Time control<select id="time-control" ${isPrivateGame && game.history().length>0 ? "disabled" : ""}><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
+      <label>Time control<select id="time-control" ${isPrivateGame && gameStarted && game.history().length>0 ? "disabled" : ""}><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
       <div class="actions"><button id="new-game" class="primary">New game</button><button id="undo">Undo turn</button><button id="analyse">Analyse</button></div>
       <div class="actions"><button id="export-pgn">Export PGN</button><button id="import-pgn">Import PGN</button><button id="export-memory">Export memory</button><button id="reset-learning">Reset learning</button></div>
       <input id="pgn-file" type="file" accept=".pgn,.txt,text/plain" hidden>
@@ -125,8 +127,8 @@ function render() {
     void saveSettings(settingsSnapshot());
   });
   document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; void saveSettings(settingsSnapshot()); });
-  document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy || (isPrivateGame && game.history().length>0)) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; game.header("White",humanSide==="w"?"You":"Humanized Chess AI"); game.header("Black",humanSide==="b"?"You":"Humanized Chess AI"); clock.active=game.turn(); lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
-  document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { if (isPrivateGame && game.history().length>0) { (event.target as HTMLSelectElement).value=timeControlName; return; } timeControlName=(event.target as HTMLSelectElement).value; void saveSettings(settingsSnapshot()); });
+  document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy || (isPrivateGame && gameStarted && game.history().length>0)) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; game.header("White",humanSide==="w"?"You":"Humanized Chess AI"); game.header("Black",humanSide==="b"?"You":"Humanized Chess AI"); clock.active=game.turn(); lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (gameStarted && isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
+  document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { if (isPrivateGame && gameStarted && game.history().length>0) { (event.target as HTMLSelectElement).value=timeControlName; return; } timeControlName=(event.target as HTMLSelectElement).value; if (gameStarted) { clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=game.turn(); lastClockTick=Date.now(); } void saveSettings(settingsSnapshot()); render(); });
   document.querySelector("#new-game")!.addEventListener("click", newGame);
   document.querySelector("#undo")!.addEventListener("click", undo);
   document.querySelector("#analyse")!.addEventListener("click", analyse);
@@ -140,7 +142,7 @@ function render() {
 }
 
 function onSquare(square: string) {
-  if (busy || game.isGameOver() || flaggedSide || game.turn()!==humanSide) return;
+  if (busy || (isPrivateGame && !gameStarted) || game.isGameOver() || flaggedSide || game.turn()!==humanSide) return;
   if (selected) {
     const move = game.moves({ square: selected as never, verbose: true }).find(candidate => candidate.to===square);
     if (move) {
@@ -162,7 +164,7 @@ function onSquare(square: string) {
 }
 
 async function aiMove() {
-  if (!isPrivateGame || game.isGameOver() || flaggedSide) return;
+  if (!isPrivateGame || !gameStarted || game.isGameOver() || flaggedSide) return;
   busy=true;
   const aiSide=game.turn();
   if (aiSide===humanSide) { busy=false; return; }
@@ -244,6 +246,7 @@ function newGame() {
   flaggedSide=null;
   archived=false;
   isPrivateGame=true;
+  gameStarted=true;
   clock=createClock(TIME_CONTROLS[timeControlName]);
   clock.active="w";
   lastClockTick=Date.now();
@@ -264,7 +267,7 @@ function undo() {
   clock.active=game.turn();
   lastClockTick=Date.now();
   render();
-  if (!game.isGameOver() && game.turn()!==humanSide) void aiMove();
+  if (gameStarted && isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove();
 }
 
 async function analyse() {
@@ -340,6 +343,7 @@ async function importPgn(event: Event) {
     imported.loadPgn(pgn);
     game=imported;
     isPrivateGame=false;
+    gameStarted=false;
     flaggedSide=null; archived=false; selected=null; clock.active=null;
     lastAnalysis="PGN imported locally. You can review the position, export it, or start a new private game.";
     render();
@@ -351,7 +355,7 @@ function loadArchivedGame(id: string) {
   try {
     const loaded=new Chess();
     loaded.loadPgn(archivedGame.pgn);
-    game=loaded; isPrivateGame=false; selected=null; flaggedSide=null; archived=true; clock.active=null;
+    game=loaded; isPrivateGame=false; gameStarted=false; selected=null; flaggedSide=null; archived=true; clock.active=null;
     lastAnalysis=`Loaded archived game: ${archivedGame.opening} · ${archivedGame.result}`;
     render();
   } catch { lastAnalysis="This archived game could not be loaded."; render(); }
@@ -377,7 +381,7 @@ function tickClock() {
   document.querySelectorAll(".clock-card")[1]?.classList.toggle("active",clock.active!==humanSide && clock.active!==null);
 }
 
-void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active="w"; lastClockTick=Date.now(); render(); if (humanSide==="b") void aiMove(); }).catch(error=>{lastAnalysis=`Local settings or memory could not be loaded: ${String(error)}`;clock.active="w";render();});
+void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=null; lastClockTick=Date.now(); render(); }).catch(error=>{lastAnalysis=`Local settings or memory could not be loaded: ${String(error)}`;clock.active=null;render();});
 window.setInterval(tickClock,100);
 window.addEventListener("beforeunload", () => {
   void saveMemory(memory);
