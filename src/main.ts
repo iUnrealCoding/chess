@@ -271,7 +271,7 @@ async function aiMove() {
       game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] as "q"|"r"|"b"|"n"|undefined});
       if(aiSide==="w")clock.whiteMs+=clock.incrementMs;else clock.blackMs+=clock.incrementMs;
       clock.active=humanSide;
-      lastAnalysis="Maia3 79M selected "+uci+" at "+elo+" Lichess rating versus "+opponentElo+". Policy probability "+(chosen.probability*100).toFixed(1)+"%; W/D/L "+(prediction.wdl.win*100).toFixed(0)+"/"+(prediction.wdl.draw*100).toFixed(0)+"/"+(prediction.wdl.loss*100).toFixed(0)+". Thought for "+Math.round((Date.now()-decisionStarted)/1000)+"s. "+explanation;
+      lastAnalysis="Maia3 79M selected "+uci+" at "+elo+" Lichess rating versus "+opponentElo+". Policy probability "+(chosen.probability*100).toFixed(1)+"%; W/D/L "+(prediction.wdl.win*100).toFixed(0)+"/"+(prediction.wdl.draw*100).toFixed(0)+"/"+(prediction.wdl.loss*100).toFixed(0)+". Compute budget "+thinkSeconds+"s; actual model work "+Math.round((Date.now()-decisionStarted)/1000)+"s. "+explanation;
       if(tiltMovesRemaining>0)tiltMovesRemaining=Math.max(0,tiltMovesRemaining-1);
     }else{lastAnalysis="Maia3 returned no legal move. Restart the private game and check the local model cache.";clock.active=null;}
   }catch(error){lastAnalysis="Maia3 error: "+String(error);clock.active=null;}
