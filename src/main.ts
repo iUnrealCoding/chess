@@ -1,7 +1,7 @@
 import { Chess, type Square } from "chess.js";
 import { ChessEngine } from "./engine";
 import { explainHumanMove, type Style } from "./human";
-import { createClock, TIME_CONTROLS, type ClockState } from "./clock";
+import { createClock, restoreClockAfterUndo, TIME_CONTROLS, type ClockState } from "./clock";
 import { archiveGame, emptyMemory, loadMemory, loadSettings, recordCalibrationGame, resetLearningProfile, recordOpeningChoice, recordOpeningTrap, saveMemory, saveSettings, type AppMemory, type AppSettings } from "./memory";
 import { derivePersonality, learnFromGame } from "./personality";
 import { identifyOpening } from "./openings";
@@ -486,14 +486,11 @@ function undo() {
   const plies=game.history().length;
   game.undo();
   if (plies>=2) game.undo();
-  const restoreCount=Math.min(plies,2);
-  const snapshots=clockHistory.splice(Math.max(0,clockHistory.length-restoreCount),restoreCount);
   selected=null;
   evalScoreCp=null; evalMate=null;
   flaggedSide=null;resignedSide=null;drawAgreed=false;drawOfferPending=false;
   archived=false;
-  clock=snapshots.length?{...snapshots[0]}:createClock(TIME_CONTROLS[timeControlName]);
-  clock.active=gameStarted&&isPrivateGame?game.turn():null;
+  clock=restoreClockAfterUndo(clockHistory,plies,TIME_CONTROLS[timeControlName],gameStarted&&isPrivateGame?game.turn():null);
   lastClockTick=Date.now();
   render();
   if (gameStarted && isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove();
