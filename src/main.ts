@@ -214,21 +214,24 @@ function onSquare(square: string) {
 async function verifyCandidateWithMaia(historyUci:string[],candidate:{uci:string},budgetMs:number,deadline:number):Promise<boolean>{
   const after=await maia.predict([...historyUci,candidate.uci],opponentElo,elo,1);
   tickClock();
+  if(flaggedSide)return false;
   let opponentWin=after.wdl.win;
   if(budgetMs>=5000&&Date.now()<deadline){
     const replies=after.candidates.slice(0,budgetMs>=30000?3:2);
     let aiExpected=0,weight=0;
     for(const reply of replies){
-      if(Date.now()>=deadline)break;
+      if(flaggedSide||Date.now()>=deadline)break;
       const afterReply=await maia.predict([...historyUci,candidate.uci,reply.uci],elo,opponentElo,1);
       tickClock();
+      if(flaggedSide)return false;
       aiExpected+=reply.probability*(afterReply.wdl.win+afterReply.wdl.draw*.5);
       weight+=reply.probability;
       if(budgetMs>=15000&&Date.now()<deadline){
         for(const response of afterReply.candidates.slice(0,budgetMs>=30000?3:2)){
-          if(Date.now()>=deadline)break;
+          if(flaggedSide||Date.now()>=deadline)break;
           const afterResponse=await maia.predict([...historyUci,candidate.uci,reply.uci,response.uci],opponentElo,elo,1);
           tickClock();
+          if(flaggedSide)return false;
           opponentWin=Math.max(opponentWin,afterResponse.wdl.win);
         }
       }
