@@ -48,7 +48,16 @@ export async function loadMemory(): Promise<AppMemory> {
   const stored = await chrome.storage.local.get(STORAGE_KEY);
   const value = stored[STORAGE_KEY] as AppMemory | undefined;
   if (!value || value.version !== 1) return emptyMemory();
-  const games=(value.games ?? []).map(game=>({ ...game, aiScore:Number.isFinite(game.aiScore)?game.aiScore:0.5 }));
+  const games=(value.games ?? []).map(game=>{
+    const legacy=game as ArchivedGame & { opponentElo?:number };
+    return {
+      ...game,
+      aiScore:Number.isFinite(game.aiScore)?game.aiScore:0.5,
+      engineTargetElo:Number.isFinite(game.engineTargetElo)?game.engineTargetElo:(Number(legacy.opponentElo)||1800),
+      humanSide:game.humanSide==="b"?"b":"w",
+      timeControl:game.timeControl ?? "rapid"
+    };
+  });
   return { ...emptyMemory(), ...value, profile: { ...emptyMemory().profile, ...value.profile }, games, calibrationGames:value.calibrationGames ?? [] };
 }
 
