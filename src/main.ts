@@ -373,7 +373,7 @@ async function detectCurrentBoard():Promise<void>{
 }
 
 async function toggleAutoPlay():Promise<void>{
-  if(autoPlayEnabled){await chrome.runtime.sendMessage({type:"HC_AUTOPLAY_STOP"}).catch(()=>undefined);autoPlayEnabled=false;autoPlayTabId=null;autoPlayOrigin=null;lastAutoPlayedFen="";autoPlayStatusMessage="Stopped by user.";lastAnalysis="Background auto-play stopped.";render();return;}
+  if(autoPlayEnabled){await chrome.runtime.sendMessage({type:"HC_AUTOPLAY_STOP"}).catch(()=>undefined);autoPlayEnabled=false;boardMonitoringEnabled=true;autoPlayTabId=null;autoPlayOrigin=null;lastAutoPlayedFen="";autoPlayStatusMessage="Stopped by user.";lastAnalysis="Background auto-play stopped.";render();return;}
   try{
     const tab=await activeGameTab();
     if(!tab.id||tab.id!==currentActiveTabId||!detectedBoardState||detectedBoardState.status!=="live"||detectedBoardState.tabId!==tab.id||detectedBoardState.origin!==new URL(tab.url||"").origin)throw new Error("Scan the current chessboard first.");
