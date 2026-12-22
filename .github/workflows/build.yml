@@ -36,6 +36,7 @@ jobs:
   safari-ios-unsigned:
     if: github.event_name == 'push'
     name: Build unsigned iOS Safari IPA
+    needs: build
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
@@ -44,8 +45,6 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: npm install
-      - name: Run application tests
-        run: npm test
       - name: Build Safari-compatible extension resources
         run: npm run build:safari
       - name: Package and build unsigned iOS app
