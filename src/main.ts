@@ -339,7 +339,7 @@ async function detectCurrentBoard():Promise<void>{
     const domState=stored.humanizedChessDetectedBoard as DetectedBoardState|null;
     const activeOrigin=new URL(tab.url!).origin;
     const previous=detectedBoardState?.tabId===tab.id&&detectedBoardState.origin===activeOrigin?detectedBoardState:null;
-    const domFresh=domState?.tabId===tab.id&&domState.origin===activeOrigin&&domState.source==="dom"&&domState.status==="live"&&Date.now()-domState.updatedAt<3000;
+    const domFresh=domState?.tabId===tab.id&&domState?.origin===activeOrigin&&domState?.source==="dom"&&domState?.status==="live"&&typeof domState?.updatedAt==="number"&&Date.now()-domState.updatedAt<3000;
     const domTurn=domFresh?domState?.turn??null:null;
     const domPlayerColor=domFresh&&(domState?.playerColor==="w"||domState?.playerColor==="b")?domState?.playerColor:undefined;
     const turn=domTurn??previous?.turn??visualTurn;
