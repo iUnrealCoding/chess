@@ -32,6 +32,15 @@ xcrun "$PACKAGER" "$ROOT/build/safari-extension" \
 
 PROJECT="$(find "$PROJECT_ROOT" -maxdepth 3 -name '*.xcodeproj' -print -quit)"
 if [[ -z "$PROJECT" ]]; then echo "Safari packager did not create an Xcode project." >&2; exit 1; fi
+
+# Safari's converter can emit an app target identifier based on the display name,
+# while the embedded extension keeps the explicit reverse-DNS identifier. Align
+# the containing app identifier so iOS accepts the embedded extension bundle.
+PBXPROJ="$PROJECT/project.pbxproj"
+if grep -q 'com.iunrealcoding.Humanized-Chess' "$PBXPROJ"; then
+  sed -i '' 's/com\.iunrealcoding\.Humanized-Chess/com.iunrealcoding.humanizedchess/g' "$PBXPROJ"
+fi
+
 SCHEME="$(xcodebuild -list -json -project "$PROJECT" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const p=JSON.parse(s).project;const a=p.schemes??[];const x=a.find(v=>!v.toLowerCase().includes("extension"))??a[0];if(!x)process.exit(2);process.stdout.write(x);});')"
 echo "Building scheme: $SCHEME"
 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
