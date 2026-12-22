@@ -82,7 +82,7 @@ See docs/FREE_ONLY_POLICY.md. The extension never uses paid inference providers,
 
 ## iPhone Safari build (unsigned sideload artifact)
 
-The iOS build is a separate Safari Web Extension wrapper around the same local chess application. The Chrome Manifest V3 side panel is converted to a Safari toolbar popup; the Chrome-only `sidePanel` API and background handler are omitted from the iOS manifest. The same Maia3 model, local ONNX Runtime, Stockfish analysis, PGN, clocks, settings and learning code are bundled.
+The iOS build targets iOS 17 and later. This minimum is intentional because the model downloader requires WebKit's Storage API quota estimates to check space before a 156 MB model download. It is a separate Safari Web Extension wrapper around the same local chess application. The Chrome Manifest V3 side panel is converted to a Safari toolbar popup; the Chrome-only `sidePanel` API and background handler are omitted from the iOS manifest. The same Maia3 model, local ONNX Runtime, Stockfish analysis, PGN, clocks, settings and learning code are bundled.
 
 Requirements for the build: a macOS GitHub Actions runner with Xcode and Apple's `safari-web-extension-packager`. Run:
 
