@@ -64,7 +64,7 @@ async function processTick(tick: Tick): Promise<Record<string, unknown>> {
     const domFresh = dom?.tabId === config.tabId && dom.origin === config.origin && dom.source === "dom"
       && typeof dom.updatedAt === "number" && Date.now() - dom.updatedAt < 2800;
     const domTurn = domFresh ? dom?.turn ?? null : null;
-    const domPlayerColor = domFresh && (dom?.playerColor === "w" || dom?.playerColor === "b") ? dom.playerColor : null;
+    const domPlayerColor = domFresh && (dom?.playerColor === "w" || dom?.playerColor === "b") ? dom?.playerColor ?? null : null;
     if (domPlayerColor && domPlayerColor !== config.side) {
       return { status: "color-changed", message: "The website now identifies your player color as " + (domPlayerColor === "w" ? "White" : "Black") + ", which differs from the selected auto-play color. Auto-play stopped; confirm the correct color and restart." };
     }
