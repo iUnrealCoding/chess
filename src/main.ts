@@ -2,11 +2,11 @@ import { Chess, type Square } from "chess.js";
 import { ChessEngine } from "./engine";
 import { explainHumanMove, type Style } from "./human";
 import { createClock, TIME_CONTROLS, type ClockState } from "./clock";
-import { archiveGame, emptyMemory, loadMemory, loadSettings, recordCalibrationGame, resetLearningProfile, saveMemory, saveSettings, type AppMemory, type AppSettings } from "./memory";
+import { archiveGame, emptyMemory, loadMemory, loadSettings, recordCalibrationGame, resetLearningProfile, recordOpeningChoice, recordOpeningTrap, saveMemory, saveSettings, type AppMemory, type AppSettings } from "./memory";
 import { derivePersonality, learnFromGame } from "./personality";
 import { identifyOpening } from "./openings";
 import { estimateStrength, type MatchResult } from "./calibration";
-import { Maia3Model, buildThinkTimeDistribution, sampleMaiaCandidate, sampleThinkSeconds, wdlToCentipawns } from "./maia3";
+import { Maia3Model, buildThinkTimeDistribution, sampleMaiaCandidate, sampleThinkSeconds, wdlToCentipawns, normalizedPolicyEntropy } from "./maia3";
 import { FREE_ONLY_RULES } from "./free-only";
 import "./style.css";
 
@@ -25,6 +25,7 @@ let thinkTimesMs: number[] = [];
 let gameDayTemperature = 1;
 let tiltMovesRemaining = 0;
 let lastAiEvalCp: number | null = null;
+let lastAiOpeningChoice: {prefix:string;move:string;opening:string} | null = null;
 let style: Style = "adaptive";
 let humanSide: "w" | "b" = "w";
 let memory: AppMemory = emptyMemory();
@@ -235,16 +236,31 @@ async function aiMove() {
     const whiteScore=aiSide==="w"?sideScore:-sideScore;
     const previousAiAdv=lastAiEvalCp===null?null:(aiSide==="w"?lastAiEvalCp:-lastAiEvalCp);
     const currentAiAdv=aiSide==="w"?whiteScore:-whiteScore;
-    if(previousAiAdv!==null&&previousAiAdv>150&&previousAiAdv-currentAiAdv>250)tiltMovesRemaining=3;
+    if(previousAiAdv!==null&&previousAiAdv>150&&previousAiAdv-currentAiAdv>250){tiltMovesRemaining=3;if(moveNumber<=12&&lastAiOpeningChoice){memory=recordOpeningTrap(memory,lastAiOpeningChoice);void saveMemory(memory);lastAiOpeningChoice=null;}}
     lastAiEvalCp=whiteScore;
     if(!prediction.candidates.length)throw new Error("Maia3 returned no legal move candidates.");
     const opening=identifyOpening(game.pgn());
+    const openingPrefix=historyUci.join(" ");
+    const knownRepertoire=memory.openingRepertoire.filter(item=>item.prefix===openingPrefix&&item.games>=2);
+    const knownTrap=memory.openingTraps.find(item=>item.prefix===openingPrefix);
+    if(knownRepertoire.length||knownTrap){
+      const adjusted=prediction.candidates.map(candidate=>{
+        let weight=candidate.probability;
+        const line=knownRepertoire.find(item=>item.move===candidate.uci);
+        if(line){const score=line.points/line.games;if(score>.55)weight*=1+Math.min(.25,(score-.5)*.5);else if(score<.35)weight*=.5;}
+        if(knownTrap?.move===candidate.uci)weight*=.05;
+        return {...candidate,probability:weight};
+      });
+      const total=adjusted.reduce((sum,item)=>sum+item.probability,0)||1;
+      prediction.candidates=adjusted.map(item=>({...item,probability:item.probability/total})).sort((a,b)=>b.probability-a.probability);
+      prediction.entropy=normalizedPolicyEntropy(prediction.candidates);
+    }
     const distribution=buildThinkTimeDistribution({
       timeControl:timeControlName as "bullet"|"blitz"|"rapid"|"classical",
       baseTimeMs:TIME_CONTROLS[timeControlName].initialMs,remainingMs:remainingBeforeThink,opponentRemainingMs:opponentRemaining,incrementMs:clock.incrementMs,fullMove:moveNumber,
       policyEntropy:prediction.entropy,topProbability:prediction.candidates[0]?.probability??0,
       legalMoves:prediction.candidates.length,inCheck:game.isCheck(),
-      openingKnown:opening.ec!=="",previousThinkMs:thinkTimesMs,
+      openingKnown:opening.eco!=="",previousThinkMs:thinkTimesMs,
       fatigue,tiltMovesRemaining
     });
     const thinkSeconds=sampleThinkSeconds(distribution);
@@ -268,6 +284,7 @@ async function aiMove() {
       const uci=chosen.uci;
       const explanation=explainHumanMove(game.fen(),uci);
       evalScoreCp=whiteScore;evalMate=null;
+      if(moveNumber<=12)lastAiOpeningChoice={prefix:openingPrefix,move:uci,opening:opening.name};else lastAiOpeningChoice=null;
       game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] as "q"|"r"|"b"|"n"|undefined});
       if(aiSide==="w")clock.whiteMs+=clock.incrementMs;else clock.blackMs+=clock.incrementMs;
       clock.active=humanSide;
@@ -321,6 +338,15 @@ async function finishGame() {
     aiStyle:result==="*" ? undefined : derivePersonality(memory.profile,style).style,
     aiResult:aiScore
   };
+  if(result!=="*"){
+    for(let index=0;index<Math.min(verbose.length,24);index++){
+      const move=verbose[index];
+      if(move.color!==aiSide)continue;
+      const prefix=verbose.slice(0,index).map(item=>item.from+item.to+(item.promotion??"")).join(" ");
+      const uci=move.from+move.to+(move.promotion??"");
+      memory=recordOpeningChoice(memory,{prefix,move:uci,opening:opening.name,score:aiScore});
+    }
+  }
   memory.profile=learnFromGame(memory.profile,observations);
   memory=archiveGame(memory,{
     id:crypto.randomUUID(),
@@ -341,7 +367,7 @@ async function finishGame() {
 }
 
 function newGame() {
-  tiltMovesRemaining=0;lastAiEvalCp=null;thinkTimesMs=[];gameDayTemperature=.96+Math.random()*.1;
+  tiltMovesRemaining=0;lastAiEvalCp=null;lastAiOpeningChoice=null;thinkTimesMs=[];gameDayTemperature=.96+Math.random()*.1;
   if (!maia.isReady) { lastAnalysis="Download Maia3 79M first. The model is required for local AI play."; render(); return; }
   if (isPrivateGame && game.history().length && !archived) void finishGame();
   game=new Chess();
