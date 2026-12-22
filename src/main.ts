@@ -1,6 +1,10 @@
 import { Chess } from "chess.js";
 import { ChessEngine } from "./engine";
-import { chooseHumanMove, emptyProfile, type HumanProfile, type Style } from "./human";
+import { chooseHumanMove, type Style } from "./human";
+import { chooseThinkBudget, createClock, TIME_CONTROLS, type ClockState } from "./clock";
+import { archiveGame, emptyMemory, loadMemory, saveMemory, type AppMemory } from "./memory";
+import { learnFromGame } from "./personality";
+import { identifyOpening } from "./openings";
 import "./style.css";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -10,23 +14,57 @@ let selected: string | null = null;
 let busy = false;
 let elo = 1800;
 let style: Style = "adaptive";
-let profile: HumanProfile = emptyProfile();
-let moveHistory: string[] = [];
+let memory: AppMemory = emptyMemory();
+let clock: ClockState = createClock(TIME_CONTROLS.rapid);
+let timeControlName = "rapid";
+let flaggedSide: "w" | "b" | null = null;
+let archived = false;
+let lastClockTick = Date.now();
+let lastAnalysis = "The engine is ready for a private game.";
 
 const glyph: Record<string,string> = {
   wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",
   bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"
 };
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char] ?? char));
+}
+function formatTime(ms: number): string {
+  const safe = Math.max(0, ms);
+  const minutes = Math.floor(safe / 60_000);
+  const seconds = Math.floor((safe % 60_000) / 1000);
+  const tenths = Math.floor((safe % 1000) / 100);
+  return minutes > 0 ? `${minutes}:${String(seconds).padStart(2,"0")}` : `${seconds}.${tenths}`;
+}
+function currentResult(): "1-0" | "0-1" | "1/2-1/2" | "*" {
+  if (flaggedSide) {
+    if (game.isInsufficientMaterial()) return "1/2-1/2";
+    return flaggedSide === "w" ? "0-1" : "1-0";
+  }
+  if (game.isCheckmate()) return game.turn() === "w" ? "0-1" : "1-0";
+  if (game.isDraw()) return "1/2-1/2";
+  return "*";
+}
+function gameStatus(): string {
+  if (flaggedSide) return flaggedSide === "w" ? "White ran out of time" : "Black ran out of time";
+  if (game.isCheckmate()) return `Checkmate. ${game.turn() === "w" ? "Black" : "White"} wins.`;
+  if (game.isDraw()) return "Draw";
+  if (game.isCheck()) return "Check";
+  return game.turn() === "w" ? "Your move" : "AI thinking";
+}
+
 function render() {
   const board = game.board();
   const legal = selected ? game.moves({ square: selected as never, verbose: true }) : [];
   const targets = new Set(legal.map(move => move.to));
-  const status = game.isCheckmate() ? `Checkmate. ${game.turn() === "w" ? "Black" : "White"} wins.`
-    : game.isDraw() ? "Draw." : game.isCheck() ? "Check." : game.turn() === "w" ? "Your move" : "AI thinking";
+  const result = currentResult();
+  const finished = result !== "*";
+  const recentGames = [...memory.games].reverse().slice(0,5);
   app.innerHTML = `
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
-    <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${status}</span><span class="elo">${elo} ELO</span></section>
+    <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
+    <section class="clocks"><div class="clock-card ${clock.active==="w"?"active":""}"><small>YOU · WHITE</small><strong id="white-clock">${formatTime(clock.whiteMs)}</strong></div><div class="clock-card ${clock.active==="b"?"active":""}"><small>AI · BLACK</small><strong id="black-clock">${formatTime(clock.blackMs)}</strong></div></section>
     <section class="board" aria-label="Chessboard">${board.flatMap((row,r)=>row.map((piece,c)=>{
       const square = "abcdefgh"[c] + (8-r);
       const light = (r+c)%2===0;
@@ -38,11 +76,17 @@ function render() {
     <section class="controls">
       <label>Strength <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>
       <label>Playing identity<select id="style"><option value="adaptive">Adaptive</option><option value="universal">Universal</option><option value="attacking">Attacking</option><option value="positional">Positional</option><option value="technical">Technical</option></select></label>
-      <div class="actions"><button id="new-game" class="primary">New game</button><button id="undo">Undo</button><button id="analyse">Analyse position</button></div>
+      <label>Time control<select id="time-control"><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
+      <div class="actions"><button id="new-game" class="primary">New game</button><button id="undo">Undo turn</button><button id="analyse">Analyse</button></div>
+      <div class="actions"><button id="export-pgn">Export PGN</button><button id="import-pgn">Import PGN</button><button id="export-memory">Export memory</button></div>
+      <input id="pgn-file" type="file" accept=".pgn,.txt,text/plain" hidden>
     </section>
-    <section class="panel"><div class="panel-title">Game notes</div><div id="notes" class="notes">${moveHistory.length?moveHistory.join(" · "):"Your games and learning profile stay on this device."}</div><div id="analysis" class="analysis">Engine readying locally…</div></section>
-    <footer>AI opponent · Local processing · Target ceiling 2200 Elo</footer>`;
+    <section class="panel"><div class="panel-title">Position and decision notes</div><div id="analysis" class="analysis">${escapeHtml(lastAnalysis)}</div><div class="moves">${game.history().length ? escapeHtml(game.history().join(" · ")) : "Move history will appear here."}</div></section>
+    <section class="panel"><div class="panel-title">Learning profile</div><div class="profile-grid"><span>Games <b>${memory.profile.games}</b></span><span>Observed <b>${memory.profile.opponentPatterns?.gamesObserved ?? 0}</b></span><span>Aggression <b>${Math.round(memory.profile.aggression)}%</b></span><span>Risk <b>${Math.round(memory.profile.risk)}%</b></span></div></section>
+    <section class="panel"><div class="panel-title">Recent games</div>${recentGames.length ? recentGames.map(item=>`<div class="game-row"><div><b>${escapeHtml(item.opening || "Unclassified")}</b><small>${new Date(item.playedAt).toLocaleDateString()} · ${item.plies} plies</small></div><strong>${item.result}</strong><button data-load-game="${escapeHtml(item.id)}">Load</button></div>`).join("") : '<div class="muted">Completed games will be saved locally on this device.</div>'}</section>
+    <footer>AI opponent · Local processing · Maximum configured strength 2200 Elo</footer>`;
   (document.querySelector("#style") as HTMLSelectElement).value = style;
+  (document.querySelector("#time-control") as HTMLSelectElement).value = timeControlName;
   document.querySelectorAll<HTMLButtonElement>("[data-square]").forEach(button => button.addEventListener("click", () => onSquare(button.dataset.square!)));
   document.querySelector<HTMLInputElement>("#elo")!.addEventListener("input", async event => {
     elo = Number((event.target as HTMLInputElement).value);
@@ -50,17 +94,31 @@ function render() {
     await engine.configure(elo);
   });
   document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; });
+  document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { timeControlName=(event.target as HTMLSelectElement).value; });
   document.querySelector("#new-game")!.addEventListener("click", newGame);
   document.querySelector("#undo")!.addEventListener("click", undo);
   document.querySelector("#analyse")!.addEventListener("click", analyse);
+  document.querySelector("#export-pgn")!.addEventListener("click", exportPgn);
+  document.querySelector("#import-pgn")!.addEventListener("click", () => document.querySelector<HTMLInputElement>("#pgn-file")!.click());
+  document.querySelector("#pgn-file")!.addEventListener("change", importPgn);
+  document.querySelector("#export-memory")!.addEventListener("click", exportMemory);
+  document.querySelectorAll<HTMLButtonElement>("[data-load-game]").forEach(button => button.addEventListener("click", () => loadArchivedGame(button.dataset.loadGame!)));
 }
 
 function onSquare(square: string) {
-  if (busy || game.isGameOver()) return;
+  if (busy || game.isGameOver() || flaggedSide) return;
   if (selected) {
     const move = game.moves({ square: selected as never, verbose: true }).find(candidate => candidate.to===square);
     if (move) {
-      try { game.move({ from:selected, to:square, promotion:"q" }); moveHistory.push(game.history().slice(-1)[0]); selected=null; render(); void aiMove(); return; } catch {}
+      try {
+        game.move({ from:selected, to:square, promotion:"q" });
+        clock.whiteMs += clock.incrementMs;
+        clock.active = "b";
+        selected=null;
+        render();
+        void aiMove();
+        return;
+      } catch {}
     }
   }
   const piece = game.get(square as never);
@@ -69,41 +127,169 @@ function onSquare(square: string) {
 }
 
 async function aiMove() {
-  if (game.isGameOver()) return;
-  busy=true; render();
+  if (game.isGameOver() || flaggedSide) return;
+  busy=true;
+  clock.active="b";
+  render();
   try {
     await engine.configure(elo);
-    const lines = await engine.analyse(game.fen(), 11, 5);
-    const uci = chooseHumanMove(lines, style, profile);
+    const moveNumber = Number(game.fen().split(" ")[5] ?? "1");
+    const budget = chooseThinkBudget(game.fen(), clock, "b", moveNumber);
+    const lines = await engine.analyse(game.fen(), budget, 5);
+    const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), game.history());
     if (uci) {
       game.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] });
-      moveHistory.push(game.history().slice(-1)[0]);
+      clock.blackMs += clock.incrementMs;
+      clock.active = "w";
+      lastAnalysis = `Considered ${lines.length} strong candidate plans. Search budget ${(budget/1000).toFixed(1)}s. ${style} decision policy applied within its evaluation-loss limit.`;
+    } else {
+      lastAnalysis = "The engine returned no legal move. Please restart the game and check the local engine installation.";
+      clock.active = null;
     }
-    const note = document.querySelector("#analysis");
-    if (note) note.textContent = lines.length ? `Considered ${lines.length} candidate plans. ${style} decision policy applied.` : "No legal engine move available.";
   } catch (error) {
-    const note = document.querySelector("#analysis");
-    if (note) note.textContent = `Engine error: ${String(error)}`;
-  } finally { busy=false; render(); }
+    lastAnalysis = `Engine error: ${String(error)}`;
+    clock.active = null;
+  } finally {
+    busy=false;
+    if (game.isGameOver()) await finishGame();
+    render();
+  }
 }
 
-function newGame() { game=new Chess(); selected=null; moveHistory=[]; render(); }
-function undo() {
-  if (busy) return;
-  game.undo(); game.undo(); moveHistory=game.history(); selected=null; render();
+async function finishGame() {
+  if (archived) return;
+  archived=true;
+  clock.active=null;
+  const result=currentResult();
+  const opening=identifyOpening(game.pgn());
+  const verbose=game.history({ verbose:true });
+  const userMoves=verbose.filter(move=>move.color==="w");
+  const observations={
+    userCaptures:userMoves.filter(move=>Boolean(move.captured)).length,
+    userChecks:userMoves.filter(move=>move.san.includes("+")||move.san.includes("#")).length,
+    userEarlyQueenMoves:userMoves.filter((move,index)=>move.piece==="q"&&index<5).length,
+    userCastles:userMoves.filter(move=>move.flags.includes("k")||move.flags.includes("q")).length
+  };
+  memory.profile=learnFromGame(memory.profile,observations);
+  memory=archiveGame(memory,{
+    id:crypto.randomUUID(),
+    playedAt:new Date().toISOString(),
+    pgn:game.pgn(),
+    result,
+    opponentElo:elo,
+    style,
+    opening:opening.name,
+    plies:verbose.length,
+    notes:[`Opening: ${opening.name}`,`Observed ${observations.userCaptures} captures by White`]
+  });
+  await saveMemory(memory);
+  lastAnalysis=`Game archived. Result ${result}. Opening: ${opening.name}. Opponent profile updated gradually from observed play.`;
 }
+
+function newGame() {
+  if (game.history().length && !archived && (game.isGameOver() || flaggedSide)) void finishGame();
+  game=new Chess();
+  game.header("Event","Humanized Chess Private Game");
+  game.header("White","You");
+  game.header("Black","Humanized Chess AI");
+  game.header("Result","*");
+  selected=null;
+  flaggedSide=null;
+  archived=false;
+  clock=createClock(TIME_CONTROLS[timeControlName]);
+  clock.active="w";
+  lastClockTick=Date.now();
+  lastAnalysis="New game. The AI will adapt its actual search budget to the position and clock.";
+  render();
+}
+
+function undo() {
+  if (busy || !game.history().length) return;
+  game.undo();
+  if (game.turn()==="b" && game.history().length) game.undo();
+  selected=null;
+  flaggedSide=null;
+  archived=false;
+  clock=createClock(TIME_CONTROLS[timeControlName]);
+  clock.active=game.turn();
+  lastClockTick=Date.now();
+  render();
+}
+
 async function analyse() {
   const note=document.querySelector("#analysis");
   if (!note) return;
   note.textContent="Analysing position…";
-  const lines=await engine.analyse(game.fen(),15,5);
-  note.textContent=lines.map((line,i)=>`#${i+1} ${line.pv[0]??"—"} · ${line.mate!==null?`mate ${line.mate}`:(line.score/100).toFixed(2)}`).join(" | ") || "No lines returned.";
+  try {
+    await engine.configure(elo);
+    const lines=await engine.analyse(game.fen(), 8_000, 5);
+    lastAnalysis=lines.map((line,i)=>`#${i+1} ${line.pv[0]??"—"} · ${line.mate!==null?`mate ${line.mate}`:(line.score/100).toFixed(2)}`).join(" | ") || "No lines returned.";
+  } catch (error) { lastAnalysis=`Analysis error: ${String(error)}`; }
+  const target=document.querySelector("#analysis");
+  if (target) target.textContent=lastAnalysis;
 }
 
-chrome.storage.local.get(["humanProfile"]).then(data => {
-  if (data.humanProfile) profile=data.humanProfile as HumanProfile;
-}).finally(() => { render(); });
+function exportPgn() {
+  game.header("Result",currentResult());
+  downloadFile("humanized-chess-game.pgn",game.pgn(),"application/x-chess-pgn");
+}
+function exportMemory() {
+  downloadFile("humanized-chess-memory.json",JSON.stringify({ exportedAt:new Date().toISOString(),...memory },null,2),"application/json");
+}
+function downloadFile(name: string, content: string, type: string) {
+  const url=URL.createObjectURL(new Blob([content],{type}));
+  const anchor=document.createElement("a");
+  anchor.href=url; anchor.download=name; anchor.click();
+  URL.revokeObjectURL(url);
+}
+async function importPgn(event: Event) {
+  const file=(event.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  try {
+    const pgn=await file.text();
+    const imported=new Chess();
+    imported.loadPgn(pgn);
+    game=imported;
+    flaggedSide=null; archived=false; selected=null; clock.active=null;
+    lastAnalysis="PGN imported locally. You can review the position, export it, or start a new private game.";
+    render();
+  } catch (error) { lastAnalysis=`Could not import PGN: ${String(error)}`; render(); }
+}
+function loadArchivedGame(id: string) {
+  const archivedGame=memory.games.find(item=>item.id===id);
+  if (!archivedGame) return;
+  try {
+    const loaded=new Chess();
+    loaded.loadPgn(archivedGame.pgn);
+    game=loaded; selected=null; flaggedSide=null; archived=true; clock.active=null;
+    lastAnalysis=`Loaded archived game: ${archivedGame.opening} · ${archivedGame.result}`;
+    render();
+  } catch { lastAnalysis="This archived game could not be loaded."; render(); }
+}
+
+function tickClock() {
+  const now=Date.now();
+  const delta=Math.min(1000,Math.max(0,now-lastClockTick));
+  lastClockTick=now;
+  if (!clock.active || flaggedSide || game.isGameOver()) return;
+  if (clock.active==="w") {
+    clock.whiteMs=Math.max(0,clock.whiteMs-delta);
+    if (clock.whiteMs===0) { flaggedSide="w"; void finishGame(); render(); }
+  } else {
+    clock.blackMs=Math.max(0,clock.blackMs-delta);
+    if (clock.blackMs===0) { flaggedSide="b"; void finishGame(); render(); }
+  }
+  const white=document.querySelector("#white-clock");
+  const black=document.querySelector("#black-clock");
+  if (white) white.textContent=formatTime(clock.whiteMs);
+  if (black) black.textContent=formatTime(clock.blackMs);
+  document.querySelector(".clock-card")?.classList.toggle("active",clock.active==="w");
+  document.querySelectorAll(".clock-card")[1]?.classList.toggle("active",clock.active==="b");
+}
+
+void loadMemory().then(value=>{memory=value; render();}).catch(error=>{lastAnalysis=`Local memory could not be loaded: ${String(error)}`;render();});
+window.setInterval(tickClock,100);
 window.addEventListener("beforeunload", () => {
-  void chrome.storage.local.set({ humanProfile: profile });
+  void saveMemory(memory);
   engine.dispose();
 });
