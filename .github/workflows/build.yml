@@ -31,13 +31,14 @@ jobs:
         with:
           name: humanized-chess-extension
           path: humanized-chess-extension.zip
-          retention-days: 14
+          retention-days: 74
 
   safari-ios-unsigned:
     if: github.event_name == 'push'
     name: Build unsigned iOS Safari IPA
     needs: build
     runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
