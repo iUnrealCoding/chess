@@ -52,6 +52,10 @@ For every time control and strength setting:
 
 ## Release blockers
 
+- Pin and verify an independently trusted cryptographic digest of the downloaded ONNX bytes. Current checks pin source revision, public/ungated status, license, byte size and Xet file identity, but do not yet compare the downloaded bytes against an independently pinned SHA-256 digest.
+- Measure peak memory during model download and session creation on supported Chrome hardware. The stream-to-Blob-to-session path has not yet been profiled under constrained memory.
+- Add automated browser-level extension tests for board interaction, promotion, clocks, persistence, download cancellation and runtime recovery. Current CI is unit/build/package validation, not a full MV3 browser test.
+
 - Confirm Stockfish.js GPL-3.0 source and corresponding notices for the exact distributed build.
 - Choose and add an explicit license for original application code.
 - Complete CI successfully.
@@ -66,7 +70,7 @@ The automated CI build cannot prove that the ONNX checkpoint executes correctly 
 1. Install the generated `dist` folder from `chrome://extensions` with Developer mode enabled.
 2. Open the side panel and confirm the model status is visible without downloading anything.
 3. Confirm that no model transfer starts until the user presses the download button and accepts the confirmation dialog.
-4. Load the pinned model and record Chrome version, OS, device class, whether WebGPU or WASM was selected, load time and any console errors.
+4. Load the pinned model and record Chrome version, OS, device class, the WebGPU/WASM provider shown in the model status, load time and any console errors.
 5. Play a short game as both White and Black. Confirm every AI move is legal, both clocks decrement on the correct turn, increments are applied once, and flag fall ends the game.
 6. Confirm PGN import/export, archive restore, local memory reset/export and explicit Stockfish analysis.
 7. Inspect DevTools Network during a game after model loading. Normal gameplay must make no remote requests.
