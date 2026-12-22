@@ -64,7 +64,7 @@ let boardMonitoringEnabled=false;
 let turnConfirmed=false;
 let currentActiveTabId:number|null=null;
 const externalGames=new ExternalGameTracker();
-void chrome.storage.local.get(["humanizedChessDetectedBoard","humanizedChessExternalGames"]).then(data=>{detectedBoardState=data.humanizedChessDetectedBoard??null;turnConfirmed=detectedBoardState?.turnConfirmed===true;visualTurn=detectedBoardState?.turn??"w";externalGames.restore(Array.isArray(data.humanizedChessExternalGames)?data.humanizedChessExternalGames as ExternalGameSession[]:[]);render();}).catch(()=>undefined);
+void chrome.storage.local.get(["humanizedChessDetectedBoard","humanizedChessExternalGames"]).then(async data=>{const tabs=await chrome.tabs.query({active:true,lastFocusedWindow:true});currentActiveTabId=tabs[0]?.id??null;const saved=data.humanizedChessDetectedBoard as DetectedBoardState|null;detectedBoardState=saved?.tabId===currentActiveTabId?saved:null;turnConfirmed=detectedBoardState?.turnConfirmed===true;visualTurn=detectedBoardState?.turn??"w";externalGames.restore(Array.isArray(data.humanizedChessExternalGames)?data.humanizedChessExternalGames as ExternalGameSession[]:[]);render();}).catch(()=>undefined);
 setInterval(()=>{if(boardMonitoringEnabled&&!boardAnalysisBusy&&!autoPlayBusy)void detectCurrentBoard();},1800);
 function stopExternalAutoPlay(reason:string):void{
   if(!autoPlayEnabled)return;
@@ -93,7 +93,7 @@ chrome.storage.onChanged.addListener((changes,area)=>{
   if(next?.tabId!==currentActiveTabId)return;
   if(detectedBoardState?.source==="visual"&&next?.tabId===detectedBoardState.tabId&&next?.origin===detectedBoardState.origin&&next?.source!=="visual")return;
   const changed=next?.fen!==detectedBoardState?.fen||next?.status!==detectedBoardState?.status;
-  detectedBoardState=next;
+  detectedBoardState=next;turnConfirmed=next?.turnConfirmed===true;if(next?.turn)visualTurn=next.turn;
   if(changed){
     render();
     if(currentActiveTabId!==null)chrome.tabs.sendMessage(currentActiveTabId,{type:"HC_CLEAR_SUGGESTION"}).catch(()=>undefined);
@@ -351,6 +351,7 @@ async function detectCurrentBoard():Promise<void>{
     const observation=externalGames.observe(tab.id,activeOrigin,candidateFen);
     const session=observation.session;
     if(observation.transition==="resync")confirmed=false;
+    turnConfirmed=confirmed;
     visualTurn=chosenTurn;
     detectedBoardState={version:3,tabId:tab.id,origin:activeOrigin,url:tab.url!,fen:session.currentFen,turn:new Chess(session.currentFen).turn(),turnConfirmed:confirmed,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,orientation:visual.orientation,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual",historyUci:session.historyUci,initialFen:session.initialFen,historyComplete:session.historyComplete,historyMessage:session.message};
     await chrome.storage.local.set({humanizedChessDetectedBoard:detectedBoardState,humanizedChessExternalGames:externalGames.all()});
