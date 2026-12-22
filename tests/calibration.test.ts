@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { clampStrengthTarget, estimateStrength, performanceDifference } from "../src/calibration";
+
+describe("strength calibration", () => {
+  it("maps a 50 percent score to equal performance", () => {
+    expect(performanceDifference(0.5)).toBe(0);
+  });
+
+  it("clamps configuration targets to 1400–2200 in 50 point steps", () => {
+    expect(clampStrengthTarget(2400)).toBe(2200);
+    expect(clampStrengthTarget(1210)).toBe(1400);
+    expect(clampStrengthTarget(1876)).toBe(1900);
+  });
+
+  it("returns an uncertain estimate for a small sample", () => {
+    const estimate = estimateStrength(Array.from({ length: 8 }, () => ({
+      opponentElo: 1800,
+      result: "draw" as const
+    })));
+    expect(estimate?.estimatedElo).toBe(1800);
+    expect(estimate?.reliable).toBe(false);
+    expect(estimate?.lower95).toBeLessThan(1800);
+    expect(estimate?.upper95).toBeGreaterThan(1800);
+  });
+
+  it("marks larger samples as a usable preliminary signal", () => {
+    const estimate = estimateStrength(Array.from({ length: 24 }, (_, index) => ({
+      opponentElo: 1800,
+      result: index < 12 ? "win" as const : "loss" as const
+    })));
+    expect(estimate?.reliable).toBe(true);
+    expect(estimate?.scoreRate).toBe(0.5);
+  });
+
+  it("ignores invalid rating records", () => {
+    const estimate = estimateStrength([
+      { opponentElo: 1800, result: "win" },
+      { opponentElo: 9000, result: "loss" }
+    ]);
+    expect(estimate?.games).toBe(1);
+    expect(estimate?.estimatedElo).toBeGreaterThan(1800);
+  });
+});
