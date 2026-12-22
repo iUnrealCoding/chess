@@ -91,5 +91,20 @@ export class ExternalGameTracker {
     return { session, transition: "resync" };
   }
 
+  confirmPosition(tabId: number, origin: string, fen: string): ExternalGameSession {
+    const board = new Chess(fen);
+    const previous = this.get(tabId, origin);
+    const session: ExternalGameSession = {
+      tabId, origin, initialFen: fen, currentFen: fen, historyUci: [],
+      lastPlacement: placement(fen), updatedAt: Date.now(), historyComplete: false,
+      status: board.isGameOver() ? "game-over" : "tracking",
+      message: previous
+        ? "Position and side to move manually confirmed. Earlier move history was reset."
+        : "Position manually confirmed. Tracking begins here; earlier move history is unknown."
+    };
+    this.sessions.set(tabId, session);
+    return session;
+  }
+
   all(): ExternalGameSession[] { return [...this.sessions.values()]; }
 }
