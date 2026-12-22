@@ -1,0 +1,15 @@
+import {describe,expect,it} from "vitest";
+import {Chess} from "chess.js";
+import {encodeModelHistory,legalMaiaCandidates,maiaMoveIndex,tokenizeBoard,buildThinkTimeDistribution,normalizedPolicyEntropy} from "../src/maia3-core";
+import {assertFreeOnlyAction,isFreeOnlyHost,FREE_ONLY_RULES} from "../src/free-only";
+describe("Maia3 model encoding",()=>{
+ it("encodes eight board snapshots in the 64x96 model input",()=>{const x=encodeModelHistory(["e2e4","e7e5","g1f3"]);expect(x.board.fen()).toContain("b KQkq");expect(x.tokens).toHaveLength(6144);expect(tokenizeBoard(new Chess())).toHaveLength(768);expect(x.tokens.some(v=>v===1)).toBe(true);});
+ it("uses the source-destination policy index",()=>{const b=new Chess(),m=b.moves({verbose:true}).find(x=>x.from==="e2"&&x.to==="e4")!;expect(maiaMoveIndex(m,"w")).toBe(796);});
+ it("mirrors black moves to the normalized white perspective",()=>{const b=new Chess();b.move("e4");const m=b.moves({verbose:true}).find(x=>x.from==="e7"&&x.to==="e5")!;expect(maiaMoveIndex(m,"b")).toBe(796);});
+ it("maps promotions into the final 256 logits",()=>{const b=new Chess("7k/P7/8/8/8/8/8/7K w - - 0 1"),m=b.moves({verbose:true}).find(x=>x.from==="a7"&&x.to==="a8"&&x.promotion==="q")!;expect(maiaMoveIndex(m,"w")).toBe(4096);});
+ it("masks non-legal moves and normalizes policy probabilities",()=>{const b=new Chess(),logits=new Float32Array(4352);logits.fill(-20);logits[796]=8;const c=legalMaiaCandidates(b,logits);const legal=new Set(b.moves({verbose:true}).map(m=>m.from+m.to+(m.promotion??"")));expect(c.every(x=>legal.has(x.uci))).toBe(true);expect(c[0].uci).toBe("e2e4");expect(c.reduce((a,x)=>a+x.probability,0)).toBeCloseTo(1,8);expect(normalizedPolicyEntropy(c)).toBeGreaterThanOrEqual(0);});
+});
+describe("free-only gate and clock policy",()=>{
+ it("allows only allowlisted public zero-cost model downloads",()=>{expect(FREE_ONLY_RULES.paidActionsAllowed).toBe(false);expect(isFreeOnlyHost("cas-bridge.xethub.hf.co")).toBe(true);const ok={kind:"public-static-model-download" as const,host:"huggingface.co",estimatedCostUsd:0,requiresPayment:false,paidProvider:false,publicUngated:true,usageWithinFreeTier:true};expect(()=>assertFreeOnlyAction(ok)).not.toThrow();expect(()=>assertFreeOnlyAction({...ok,estimatedCostUsd:1,requiresPayment:true,paidProvider:true,usageWithinFreeTier:false})).toThrow();expect(()=>assertFreeOnlyAction({...ok,host:"example.com"})).toThrow();});
+ it("returns a normalized non-uniform distribution within the remaining clock",()=>{const p=buildThinkTimeDistribution({timeControl:"blitz",remainingMs:20000,incrementMs:2000,fullMove:22,policyEntropy:.8,topProbability:.2,legalMoves:34,inCheck:false,openingKnown:false,previousThinkMs:[1200,4200],fatigue:0,tiltMovesRemaining:0});expect(p).toHaveLength(21);expect(p.reduce((a,b)=>a+b,0)).toBeCloseTo(1,8);expect(new Set(p.map(x=>x.toFixed(7))).size).toBeGreaterThan(2);});
+});
