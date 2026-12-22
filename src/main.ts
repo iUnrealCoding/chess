@@ -340,8 +340,8 @@ async function detectCurrentBoard():Promise<void>{
     const activeOrigin=new URL(tab.url!).origin;
     const previous=detectedBoardState?.tabId===tab.id&&detectedBoardState.origin===activeOrigin?detectedBoardState:null;
     const domFresh=domState?.tabId===tab.id&&domState.origin===activeOrigin&&domState.source==="dom"&&domState.status==="live"&&Date.now()-domState.updatedAt<3000;
-    const domTurn=domFresh?domState.turn:null;
-    const domPlayerColor=domFresh&&(domState.playerColor==="w"||domState.playerColor==="b")?domState.playerColor:undefined;
+    const domTurn=domFresh?domState?.turn??null:null;
+    const domPlayerColor=domFresh&&(domState?.playerColor==="w"||domState?.playerColor==="b")?domState?.playerColor:undefined;
     const turn=domTurn??previous?.turn??visualTurn;
     const visual=await recognizeVisibleBoard(screenshot,turn);
     if(!visual)throw new Error("No 2D chessboard was found in the visible tab.");
