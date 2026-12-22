@@ -3,6 +3,7 @@ import {Chess} from "chess.js";
 import {encodeModelHistory,legalMaiaCandidates,maiaMoveIndex,tokenizeBoard,buildThinkTimeDistribution,normalizedPolicyEntropy} from "../src/maia3-core";
 import {assertFreeOnlyAction,isFreeOnlyHost,FREE_ONLY_RULES} from "../src/free-only";
 import {emptyMemory,recordOpeningChoice,recordOpeningTrap} from "../src/memory";
+import {identifyOpening} from "../src/openings";
 describe("Maia3 model encoding",()=>{
  it("encodes eight board snapshots in the 64x96 model input",()=>{const x=encodeModelHistory(["e2e4","e7e5","g1f3"]);expect(x.board.fen()).toContain("b KQkq");expect(x.tokens).toHaveLength(6144);expect(x.currentTokens).toHaveLength(768);expect(tokenizeBoard(new Chess())).toHaveLength(768);expect(x.tokens.some(v=>v===1)).toBe(true);});
  it("uses the source-destination policy index",()=>{const b=new Chess(),m=b.moves({verbose:true}).find(x=>x.from==="e2"&&x.to==="e4")!;expect(maiaMoveIndex(m,"w")).toBe(796);});
@@ -25,5 +26,18 @@ describe("persistent opening repertoire and trap memory",()=>{
   memory=recordOpeningTrap(memory,{prefix:"e2e4 e7e5",move:"f1c4",opening:"Open Game"});
   memory=recordOpeningTrap(memory,{prefix:"e2e4 e7e5",move:"f1c4",opening:"Open Game"});
   expect(memory.openingTraps[0].count).toBe(2);
+ });
+});
+
+describe("deeper human opening repertoire recognition",()=>{
+ it("recognizes the Najdorf mainline through move five",()=>{
+  const game=new Chess();
+  for(const san of ["e4","c5","Nf3","d6","d4","cxd4","Nxd4","Nf6","Nc3","a6"])game.move(san);
+  expect(identifyOpening(game.pgn()).name).toContain("Najdorf");
+ });
+ it("recognizes a 10-ply Catalan mainline",()=>{
+  const game=new Chess();
+  for(const san of ["d4","Nf6","c4","e6","g3","d5","Bg2","Be7","Nf3","O-O"])game.move(san);
+  expect(identifyOpening(game.pgn()).name).toContain("Catalan");
  });
 });

@@ -1,6 +1,10 @@
 import { Chess } from "chess.js";
 
 const OPENINGS: Array<{ name: string; eco: string; moves: string[] }> = [
+  { eco: "B90", name: "Sicilian Defence: Najdorf Variation", moves: ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6"] },
+  { eco: "E60", name: "King's Indian Defence", moves: ["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "Nf3", "O-O"] },
+  { eco: "B12", name: "Caro-Kann Defence: Advance Variation", moves: ["e4", "c6", "d4", "d5", "e5", "Bf5", "Nf3", "e6", "Be2", "c5"] },
+  { eco: "E06", name: "Catalan Opening", moves: ["d4", "Nf6", "c4", "e6", "g3", "d5", "Bg2", "Be7", "Nf3", "O-O"] },
   { eco: "C20", name: "King's Pawn Game", moves: ["e4", "e5"] },
   { eco: "C50", name: "Italian Game", moves: ["e4", "e5", "Nf3", "Nc6", "Bc4"] },
   { eco: "C60", name: "Ruy Lopez", moves: ["e4", "e5", "Nf3", "Nc6", "Bb5"] },
