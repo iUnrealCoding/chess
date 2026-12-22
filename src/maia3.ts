@@ -42,8 +42,8 @@ async function download(onProgress:DownloadProgress):Promise<Blob>{
 export class Maia3Model{
  private session:ort.InferenceSession|null=null;private loading:Promise<void>|null=null;
  get isReady():boolean{return this.session!==null;}
- async loadCached():Promise<boolean>{if(this.session)return true;await removeLegacyCache();const blob=await readBlob();if(!blob)return false;if(blob.size!==MAIA3_MODEL_BYTES){await this.clearCachedModel();return false;}await this.loadBlob(blob);return true;}
- async downloadAndLoad(onProgress:DownloadProgress):Promise<void>{if(this.session)return;await removeLegacyCache();await this.loadBlob(await download(onProgress));}
+ async loadCached():Promise<boolean>{if(this.session)return true;await removeLegacyCache();const blob=await readBlob();if(!blob)return false;if(blob.size!==MAIA3_MODEL_BYTES){await this.clearCachedModel();return false;}try{await this.loadBlob(blob);return true;}catch(error){try{await this.clearCachedModel();}catch{}throw error;}}
+ async downloadAndLoad(onProgress:DownloadProgress):Promise<void>{if(this.session)return;await removeLegacyCache();const blob=await download(onProgress);try{await this.loadBlob(blob);}catch(error){try{await this.clearCachedModel();}catch{}throw error;}}
  private async validateSession(session:ort.InferenceSession):Promise<void>{
   if(["tokens","history","elo_self","elo_oppo"].some(n=>!session.inputNames.includes(n)))throw new Error("Maia3 input signature mismatch.");
   if(!session.outputNames.includes("logits_move")||!session.outputNames.includes("logits_value"))throw new Error("Maia3 policy/value outputs are missing.");
