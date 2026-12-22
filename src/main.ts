@@ -262,10 +262,12 @@ async function detectCurrentBoard():Promise<void>{
     const tabs=await chrome.tabs.query({active:true,lastFocusedWindow:true});
     const tab=tabs[0];
     if(!tab?.id)throw new Error("No active browser tab was found.");
+    detectedBoardState=null;
+    await chrome.storage.local.remove("humanizedChessDetectedBoard");
     if(chrome.scripting?.executeScript){
       await chrome.scripting.executeScript({target:{tabId:tab.id},files:["board-reader.js"]});
     }
-    await new Promise(resolve=>setTimeout(resolve,650));
+    await new Promise(resolve=>setTimeout(resolve,1250));
     const stored=await chrome.storage.local.get("humanizedChessDetectedBoard");
     detectedBoardState=stored.humanizedChessDetectedBoard??null;
     if(!detectedBoardState||detectedBoardState.origin!==new URL(tab.url||"").origin){
