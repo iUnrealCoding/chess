@@ -28,11 +28,13 @@ The online room service uses the existing Supabase project selected for this tes
 
 ### Universal live board reader
 
-The extension reads the current chessboard in the active browser tab. In Chrome, press **Detect current game** in the side panel; the extension uses the temporary active-tab permission to inject its local board reader into that tab only. It follows DOM-rendered board changes while the page remains open and updates the detected FEN and side to move. The website does not need to integrate with the extension, send PGN/FEN, or be added to an allowlist.
+The extension reads the current chessboard in the active browser tab. In Chrome, it attempts detection when the side panel opens and can be manually refreshed with **Detect current game**. It follows DOM-rendered board changes while the page remains open; the website does not need to send FEN/PGN or integrate with the extension.
 
-The reader currently supports common DOM-rendered boards, including chessboard elements that expose square coordinates and Chessground-style piece positioning. It does not yet reliably recognize canvas/WebGL-only boards or reconstruct all historical castling/en-passant state from every site's DOM. When a board or side-to-move indicator cannot be identified, it reports that rather than guessing. Maia3 receives the latest detected FEN as the current position; the website is not asked to submit moves and no moves are injected.
+When Maia3 suggests a move, the extension draws a cyan arrow and highlights the source and destination squares directly over the detected board. The suggestion remains visual only unless the user enables auto-play.
 
-Safari uses a static content-script match for web pages. The user must grant the extension website access in Safari for the chess site being tested. Safari's permission model differs from Chrome's, and universal reading on iPhone still requires physical-device testing.
+Auto-play is **off by default** and is deliberately restricted to the canonical project test site, `https://humanized-chess-online.vercel.app`. The user chooses White or Black and explicitly enables it. The extension clicks the selected move's source and destination squares only on that site. It does not submit API requests or connect the online site's backend to the extension. It is not available on third-party chess sites.
+
+The reader currently supports common DOM-rendered boards, including chessboard elements that expose square coordinates and Chessground-style piece positioning. It does not yet reliably recognize canvas/WebGL-only boards or reconstruct all historical castling/en-passant state from every site's DOM. When a board or side-to-move indicator cannot be identified, it reports that rather than guessing. Safari's permission model and overlay behavior require physical-device testing.
 
 ## Development
 
