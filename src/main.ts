@@ -93,9 +93,9 @@ function render() {
     <section class="board" aria-label="Chessboard">${renderBoard()}</section>
     <section class="controls">
       <label>Strength <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>
-      <label>Your colour<select id="human-side"><option value="w">White</option><option value="b">Black</option></select></label>
+      <label>Your colour<select id="human-side" ${isPrivateGame && game.history().length>0 ? "disabled" : ""}><option value="w">White</option><option value="b">Black</option></select></label>
       <label>Playing identity<select id="style"><option value="adaptive">Adaptive</option><option value="universal">Universal</option><option value="attacking">Attacking</option><option value="positional">Positional</option><option value="technical">Technical</option></select></label>
-      <label>Time control<select id="time-control"><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
+      <label>Time control<select id="time-control" ${isPrivateGame && game.history().length>0 ? "disabled" : ""}><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
       <div class="actions"><button id="new-game" class="primary">New game</button><button id="undo">Undo turn</button><button id="analyse">Analyse</button></div>
       <div class="actions"><button id="export-pgn">Export PGN</button><button id="import-pgn">Import PGN</button><button id="export-memory">Export memory</button><button id="reset-learning">Reset learning</button></div>
       <input id="pgn-file" type="file" accept=".pgn,.txt,text/plain" hidden>
@@ -125,8 +125,8 @@ function render() {
     void saveSettings(settingsSnapshot());
   });
   document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; void saveSettings(settingsSnapshot()); });
-  document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; game.header("White",humanSide==="w"?"You":"Humanized Chess AI"); game.header("Black",humanSide==="b"?"You":"Humanized Chess AI"); clock.active=game.turn(); lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
-  document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { timeControlName=(event.target as HTMLSelectElement).value; void saveSettings(settingsSnapshot()); });
+  document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy || (isPrivateGame && game.history().length>0)) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; game.header("White",humanSide==="w"?"You":"Humanized Chess AI"); game.header("Black",humanSide==="b"?"You":"Humanized Chess AI"); clock.active=game.turn(); lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
+  document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { if (isPrivateGame && game.history().length>0) { (event.target as HTMLSelectElement).value=timeControlName; return; } timeControlName=(event.target as HTMLSelectElement).value; void saveSettings(settingsSnapshot()); });
   document.querySelector("#new-game")!.addEventListener("click", newGame);
   document.querySelector("#undo")!.addEventListener("click", undo);
   document.querySelector("#analyse")!.addEventListener("click", analyse);
@@ -223,7 +223,7 @@ async function finishGame() {
     pgn,
     result,
     aiScore,
-    opponentElo:elo,
+    engineTargetElo:elo,
     style,
     opening:opening.name,
     plies:verbose.length,
