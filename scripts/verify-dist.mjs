@@ -1,7 +1,7 @@
 import { readFile, access, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 const dist=resolve("dist");
-const required=["manifest.json","background.js","sidepanel.html","board-reader.js","engine/stockfish-19-lite-single.js","engine/stockfish-19-lite-single.wasm","engine/Stockfish-COPYING.txt","engine/THIRD_PARTY_NOTICE.txt"];
+const required=["manifest.json","background.js","sidepanel.html","board-reader.js","models/chess-tiles-v2.onnx","engine/stockfish-19-lite-single.js","engine/stockfish-19-lite-single.wasm","engine/Stockfish-COPYING.txt","engine/THIRD_PARTY_NOTICE.txt"];
 for(const file of required){try{await access(resolve(dist,file));}catch{throw new Error("Production extension is missing required asset: "+file);}}
 const manifest=JSON.parse(await readFile(resolve(dist,"manifest.json"),"utf8"));
 if(manifest.manifest_version!==3||!manifest.side_panel?.default_path)throw new Error("Manifest V3 side panel entry is missing.");
@@ -12,4 +12,4 @@ if(manifest.content_security_policy?.extension_pages!=="script-src 'self' 'wasm-
 const ortFiles=await readdir(resolve(dist,"ort"));if(!ortFiles.some(file=>file.startsWith("ort-wasm")&&file.endsWith(".wasm")))throw new Error("ONNX Runtime WebAssembly assets are missing.");
 if((manifest.permissions??[]).some(p=>!["storage","sidePanel","scripting","activeTab"].includes(p)))throw new Error("Unexpected extension permission detected.");
 const html=await readFile(resolve(dist,"sidepanel.html"),"utf8");if(!html.includes("./assets/"))throw new Error("Side panel assets must use extension-local relative URLs.");
-console.log("Production extension package verified: local engine, ONNX Runtime, Maia3 allowlist, and active-tab live board reader is present.");
+console.log("Production extension package verified: local engine, Maia3 model, visual board classifier, ONNX Runtime, and universal active-tab reader are present.");
