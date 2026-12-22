@@ -210,7 +210,7 @@ async function finishGame() {
     style,
     opening:opening.name,
     plies:verbose.length,
-    notes:[`Opening: ${opening.name}`,`Observed ${observations.userCaptures} captures by White`]
+    notes:[`Opening: ${opening.name}`,`Observed ${observations.userCaptures} captures by ${humanSide==="w"?"White":"Black"}`]
   });
   await saveMemory(memory);
   lastAnalysis=`Game archived. Result ${result}. Opening: ${opening.name}. Opponent profile updated gradually from observed play.`;
