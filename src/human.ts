@@ -179,3 +179,19 @@ export function emptyProfile(): HumanProfile {
     styleWeights: { attacking: 0.25, positional: 0.25, technical: 0.25, universal: 0.25 }
   };
 }
+
+export function explainHumanMove(fen: string, uci: string): string {
+  const chess = new Chess(fen);
+  const piece = chess.get(uci.slice(0,2) as never);
+  const move = chess.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] });
+  const reasons: string[] = [];
+  if (move.flags.includes("k") || move.flags.includes("q")) reasons.push("castles to improve king safety");
+  if (move.captured) reasons.push(`captures the ${move.captured}`);
+  if (move.san.includes("+") || move.san.includes("#")) reasons.push("creates a forcing check");
+  if (piece?.type === "p" && CENTER.has(move.to)) reasons.push("contests central space");
+  if ((piece?.type === "n" || piece?.type === "b") && isHomeRank(move.from, move.color)) reasons.push("develops a minor piece");
+  if (piece?.type === "r") reasons.push("improves rook activity");
+  if (piece?.type === "q" && move.captured) reasons.push("uses the queen to win material");
+  if (!reasons.length) reasons.push("improves piece placement while preserving the position's balance");
+  return `${move.san}: ${reasons.join("; ")}.`;
+}
