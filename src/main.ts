@@ -49,7 +49,7 @@ let lastClockTick = Date.now();
 let lastAnalysis = "Maia3 79M is the primary move model. Download its weights to begin.";
 let evalScoreCp: number | null = null;
 let evalMate: number | null = null;
- type DetectedBoardState={version:number;origin:string;url:string;fen:string;turn:"w"|"b";pieceCount:number;status:string;updatedAt:number;message?:string;boardRect?:{x:number;y:number;width:number;height:number};meanConfidence?:number;minConfidence?:number;source?:"dom"|"visual"};
+ type DetectedBoardState={version:number;origin:string;url:string;fen:string;turn:"w"|"b";pieceCount:number;status:string;updatedAt:number;message?:string;boardRect?:{x:number;y:number;width:number;height:number};orientation?:"white"|"black";meanConfidence?:number;minConfidence?:number;source?:"dom"|"visual"};
 let detectedBoardState:DetectedBoardState|null=null;
 let boardAnalysisBusy=false;
 let autoPlayEnabled=false;
@@ -270,18 +270,18 @@ async function detectCurrentBoard():Promise<void>{
   try{
     const tab=await activeGameTab();
     if(!tab.id||tab.windowId===undefined)throw new Error("No active browser tab was found.");
-    detectedBoardState=null;await chrome.storage.local.remove("humanizedChessDetectedBoard");
     if(chrome.scripting?.executeScript)await chrome.scripting.executeScript({target:{tabId:tab.id},files:["board-reader.js"]});
     const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"png"});
     const domState=(await chrome.storage.local.get("humanizedChessDetectedBoard")).humanizedChessDetectedBoard as DetectedBoardState|null;
-    const turn=domState?.status==="live"&&Date.now()-domState.updatedAt<5000?domState.turn:visualTurn;
+    const previous=detectedBoardState;
+    const turn=domState?.status==="live"&&Date.now()-domState.updatedAt<5000?domState.turn:(previous?.source==="visual"&&previous.fen.split(" ")[0]!==visual.placement?previous.turn==="w"?"b":"w":previous?.turn??visualTurn);
     const visual=await recognizeVisibleBoard(screenshot,turn);
     if(!visual)throw new Error("No 2D chessboard was found in the visible tab.");
     if(!visual.reliable)throw new Error("The board was found, but visual confidence is too low ("+(visual.minConfidence*100).toFixed(0)+"% weakest square). Make sure the full board is visible and scan again.");
     const bitmap=await createImageBitmap(await (await fetch(screenshot)).blob());
     const scaleX=innerWidth/bitmap.width,scaleY=innerHeight/bitmap.height;bitmap.close();
     const rect={x:visual.corners.x*scaleX,y:visual.corners.y*scaleY,width:visual.corners.width*scaleX,height:visual.corners.height*scaleY};
-    detectedBoardState={version:2,origin:new URL(tab.url!).origin,url:tab.url!,fen:visual.fen,turn,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual"};
+    detectedBoardState={version:2,origin:new URL(tab.url!).origin,url:tab.url!,fen:visual.fen,turn,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,orientation:visual.orientation,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual"};
     await chrome.storage.local.set({humanizedChessDetectedBoard:detectedBoardState});
     await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_VISUAL_BOARD_RECT",rect});
     lastAnalysis="Visual board recognized locally · "+(visual.meanConfidence*100).toFixed(0)+"% average confidence · "+(turn==="w"?"White":"Black")+" to move.";
@@ -305,7 +305,7 @@ async function maybeAutoPlayDetectedPosition():Promise<void>{
     if(!autoPlayEnabled||latest.humanizedChessDetectedBoard?.fen!==state.fen)throw new Error("Position changed before the move could be played; waiting for the next update.");
     await showMoveArrow(tab.id,candidate.uci.slice(0,2),candidate.uci.slice(2,4));
     if(!state.boardRect)throw new Error("Board geometry is unavailable. Scan the visible board again.");
-    const flipped=false;
+    const flipped=state.orientation==="black";
     await chrome.scripting.executeScript({target:{tabId:tab.id},func:async(from:string,to:string,rect:{x:number;y:number;width:number;height:number},flipped:boolean)=>{
       const files="abcdefgh";
       const clickSquare=async(square:string)=>{
