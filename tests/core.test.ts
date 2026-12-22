@@ -68,6 +68,8 @@ describe("humanized chess foundations", () => {
       result: "1-0",
       aiScore: 0,
       engineTargetElo: 1800,
+      humanSide:"w",
+      timeControl:"rapid",
       style: "adaptive",
       opening: "Italian Game",
       plies: 20,
