@@ -18,6 +18,8 @@ jobs:
       - name: Dependency audit
         run: npm audit --audit-level=moderate
       - run: npm test
+      - name: Validate human-only training pipeline syntax
+        run: python -m py_compile training/behavioral_model.py
       - run: npm run build
       - name: Package extension
         run: cd dist && zip -r ../humanized-chess-extension.zip .
