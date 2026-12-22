@@ -34,7 +34,7 @@ The reader refreshes the visible position while the extension panel is open. It 
 
 External games are tracked separately per browser tab and origin. The extension reconstructs a move when exactly one legal move explains the observed board transition. If multiple moves may have occurred between scans, it discards uncertain history and requires the side to move to be confirmed again. Maia3 then receives the move sequence observed since tracking began, starting from the first observed FEN. This is a partial history if the game was already underway when scanning began; it is not represented as a complete PGN.
 
-When Maia3 suggests a move, a cyan arrow and highlighted source/destination squares are drawn directly over the detected board. Auto-play is off by default and can be explicitly enabled for the current tab and side. It is bound to that tab, checks candidate moves locally, sends board-square pointer/mouse events, and waits for the expected resulting position before continuing. If the tab changes, the page reloads, board detection fails, the board is uncertain, the move is rejected, or the observed position differs, auto-play stops. The current controller lives in the extension panel, so keep the panel open during a match; closing it stops autonomous inference. Browser-generated events are not trusted user input; some sites reject them or use unusual input handling, so auto-play cannot be guaranteed on every platform. The online Humanized Chess site remains a separate test environment, not a required integration or whitelist.
+When Maia3 suggests a move, a cyan arrow and highlighted source/destination squares are drawn directly over the detected board. Auto-play is off by default and can be explicitly enabled for the current tab and side. It is bound to that tab, checks candidate moves locally, sends board-square pointer/mouse events, and waits for the expected resulting position before continuing. If the tab changes, the page reloads, board detection fails, the board is uncertain, the move is rejected, or the observed position differs, auto-play stops. On Chrome, autonomous inference runs in a Manifest V3 offscreen document coordinated by the background service worker, so it can continue after the panel closes. On Safari, the fallback remains panel-owned and requires the panel to stay open. Browser-generated events are not trusted user input; some sites reject them or use unusual input handling, so auto-play cannot be guaranteed on every platform. The online Humanized Chess site remains a separate test environment, not a required integration or whitelist.
 
 ## Development
 
@@ -62,7 +62,7 @@ The target browser is desktop Google Chrome (Manifest V3, Chrome 114 or newer). 
 
 ## Architecture
 
-- Chrome Manifest V3 side panel and service worker.
+- Chrome Manifest V3 side panel, service worker and offscreen local-inference document for persistent autonomous sessions.
 - `chess.js` for legal move generation, FEN, SAN, PGN and game state.
 - Maia3-79M ONNX policy/value model running locally through ONNX Runtime Web.
 - Stockfish.js 19 Lite single-threaded WASM is reserved for explicit user-requested analysis; it does not select moves.
