@@ -61,7 +61,7 @@ let visualTurn:"w"|"b"="w";
 let boardMonitoringEnabled=false;
 let turnConfirmed=false;
 const externalGames=new ExternalGameTracker();
-void chrome.storage.local.get("humanizedChessDetectedBoard").then(data=>{detectedBoardState=data.humanizedChessDetectedBoard??null;render();}).catch(()=>undefined);
+void chrome.storage.local.get(["humanizedChessDetectedBoard","humanizedChessExternalGames"]).then(data=>{detectedBoardState=data.humanizedChessDetectedBoard??null;externalGames.restore(Array.isArray(data.humanizedChessExternalGames)?data.humanizedChessExternalGames as ExternalGameSession[]:[]);render();}).catch(()=>undefined);
 setInterval(()=>{if(boardMonitoringEnabled&&!boardAnalysisBusy&&!autoPlayBusy)void detectCurrentBoard();},1800);
 chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.humanizedChessDetectedBoard){const next=changes.humanizedChessDetectedBoard.newValue as DetectedBoardState|null;if(detectedBoardState?.source==="visual"&&next?.origin===detectedBoardState.origin&&next?.source!=="visual")return;const changed=next?.fen!==detectedBoardState?.fen||next?.status!==detectedBoardState?.status;detectedBoardState=next;if(changed){render();void chrome.tabs.query({active:true,lastFocusedWindow:true}).then(tabs=>{if(tabs[0]?.id)chrome.tabs.sendMessage(tabs[0].id!,{type:"HC_CLEAR_SUGGESTION"}).catch(()=>undefined);});}if(changed&&autoPlayEnabled)void maybeAutoPlayDetectedPosition();}});
 
@@ -350,7 +350,7 @@ async function maybeAutoPlayDetectedPosition():Promise<void>{
     if(!autoPlayEnabled||latest.humanizedChessDetectedBoard?.fen!==state.fen)throw new Error("Position changed before the move could be played.");
     await showMoveArrow(tab.id,candidate.uci.slice(0,2),candidate.uci.slice(2,4));
     if(!state.boardRect)throw new Error("Board geometry is unavailable. Scan again.");
-    const expectedPlacement=move.after;
+    const expectedPlacement=position.fen().split(" ")[0];
     await chrome.scripting.executeScript({target:{tabId:tab.id},func:async(from:string,to:string,rect:{x:number;y:number;width:number;height:number},flipped:boolean)=>{
       const files="abcdefgh";
       const clickSquare=async(square:string)=>{
