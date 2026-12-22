@@ -279,6 +279,7 @@ async function detectCurrentBoard():Promise<void>{
     let turn=domState?.status==="live"&&Date.now()-domState.updatedAt<5000?domState.turn:(previous?.turn??visualTurn);
     const visual=await recognizeVisibleBoard(screenshot,turn);
     if(previous?.source==="visual"&&previous.fen.split(" ")[0]!==visual?.placement)turn=previous.turn==="w"?"b":"w";
+    visualTurn=turn;
     if(!visual)throw new Error("No 2D chessboard was found in the visible tab.");
     if(!visual.plausible||!visual.reliable)throw new Error("The board was found, but visual confidence is too low ("+(visual.minConfidence*100).toFixed(0)+"% weakest square). Make sure the full board is visible and scan again.");
     const bitmap=await createImageBitmap(await (await fetch(screenshot)).blob());
