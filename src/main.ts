@@ -283,9 +283,9 @@ async function detectCurrentBoard():Promise<void>{
     const rect={x:visual.corners.x*scaleX,y:visual.corners.y*scaleY,width:visual.corners.width*scaleX,height:visual.corners.height*scaleY};
     detectedBoardState={version:2,origin:new URL(tab.url!).origin,url:tab.url!,fen:visual.fen,turn,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,orientation:visual.orientation,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual"};
     await chrome.storage.local.set({humanizedChessDetectedBoard:detectedBoardState});
-    await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_VISUAL_BOARD_RECT",rect});
+    await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_VISUAL_BOARD_RECT",rect,orientation:visual.orientation});
     lastAnalysis="Visual board recognized locally · "+(visual.meanConfidence*100).toFixed(0)+"% average confidence · "+(turn==="w"?"White":"Black")+" to move.";
-  }catch(error){lastAnalysis="Could not read the visible board: "+String(error);}
+  }catch(error){lastAnalysis="Could not read the visible board: "+String(error);render();return;}
   render();
 }
 
