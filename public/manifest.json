@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Humanized Chess",
+  "short_name": "Humanized Chess",
+  "version": "0.1.0",
+  "description": "A local chess opponent with adaptive human-style decision making, capped at 2200 Elo.",
+  "permissions": ["storage", "sidePanel"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open Humanized Chess"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "icons": {}
+}
