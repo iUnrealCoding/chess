@@ -490,7 +490,7 @@ function undo() {
   flaggedSide=null;resignedSide=null;drawAgreed=false;drawOfferPending=false;
   archived=false;
   clock=snapshots.length?{...snapshots[0]}:createClock(TIME_CONTROLS[timeControlName]);
-  clock.active=game.turn();
+  clock.active=gameStarted&&isPrivateGame?game.turn():null;
   lastClockTick=Date.now();
   render();
   if (gameStarted && isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove();
