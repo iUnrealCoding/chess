@@ -16,6 +16,20 @@ describe("humanized chess foundations", () => {
     expect(budget).toBeLessThanOrEqual(25_000);
   });
 
+  it("does not award increment after flag fall", () => {
+    const clock=createClock({ initialMs:1_000, incrementMs:2_000 });
+    const next=applyMoveToClock(clock,"w",1_000);
+    expect(next.whiteMs).toBe(0);
+    expect(next.active).toBeNull();
+  });
+
+  it("never allocates more think time than the remaining clock", () => {
+    const clock=createClock({ initialMs:100, incrementMs:0 });
+    expect(chooseThinkBudget(new Chess().fen(),clock,"w",1)).toBeLessThanOrEqual(100);
+    clock.whiteMs=0;
+    expect(chooseThinkBudget(new Chess().fen(),clock,"w",1)).toBe(0);
+  });
+
   it("applies increment and switches the active clock after a move", () => {
     const clock=createClock({ initialMs:60_000, incrementMs:2_000 });
     const next=applyMoveToClock(clock,"w",5_000);
