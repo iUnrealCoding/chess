@@ -34,7 +34,7 @@ export function thinkTimeDistribution(context:MoveContext,heads?:BehavioralHeads
   const remaining=Math.max(0,Math.floor((context.clock[context.historyUci.length%2===0?"whiteMs":"blackMs"])/1000));
   const max=Math.min(remaining,Math.max(1,Math.floor(context.clock.baseMs/1000)));
   const learned=heads?.thinkTimeSeconds;
-  if(learned?.length===max+1){const total=learned.reduce((a,b)=>a+Math.max(0,b),0)||1;return learned.map(v=>Math.max(0,v)/total);}
+  if(learned?.length>=max+1){const bins=learned.slice(0,max+1);const total=bins.reduce((a,b)=>a+Math.max(0,b),0)||1;return bins.map(v=>Math.max(0,v)/total);}
   const chess=new Chess();for(const uci of context.historyUci){try{chess.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] as "q"|"r"|"b"|"n"|undefined});}catch{break;}}
   const legal=chess.moves({verbose:true});
   const complexity=clamp(0.35+legal.length/42+(chess.isCheck()?0.45:0)+Math.min(.8,legal.filter(m=>m.captured||m.san.includes("+")).length/8),.25,2.2);
