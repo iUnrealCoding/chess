@@ -92,3 +92,22 @@ NaN
 - Download Maia3 on device, close/reopen the popup, and verify IndexedDB cache persistence. Confirm the UI reports WebGPU or WASM accurately and that inference remains entirely local.
 - Test model download cancellation, offline startup, low-storage failure, malformed local session recovery, PGN import/export, archive restore, calibration and Stockfish analysis.
 - Measure peak RAM and thermal/battery behavior on the actual iPhone. A successful simulator or CI build is not a substitute.
+
+
+## External live-board controller regression checks
+
+The external-game tracker is deliberately isolated by browser tab ID and origin. Run `npm test` after changing its transition logic. Tests cover a single-ply move reconstruction, en-passant target preservation, castling-right preservation, per-tab isolation, ambiguous/missed-move resynchronization, and recovery after explicit side-to-move confirmation.
+
+Manual browser checks still required before describing autonomous play as production-ready:
+
+1. Open a normal 2D chess game in one tab, open the extension panel, scan, and confirm the detected side to move.
+2. Request a suggestion and verify that the cyan source/destination arrow overlays the actual board squares.
+3. Enable auto-play for the side controlled by Maia3. Confirm that the move appears on the site and that the observed board matches the expected post-move position.
+4. Switch to another tab during a game. Auto-play must stop immediately and must not act in the second tab.
+5. Navigate or reload the active game tab. Auto-play must stop.
+6. Make multiple moves between scans. The tracker must mark history uncertain, clear its reconstructed line, and require explicit turn confirmation before continuing.
+7. Test a promotion, castling, en-passant, board flip, zoom, and a board near the edge of the viewport.
+8. Close the extension panel. The current controller is panel-owned and does not continue running. A separate background/offscreen inference controller is required before unattended play can survive panel dismissal.
+9. Repeat on the separately deployed Humanized Chess test website. The extension must not depend on the website-specific bridge or whitelist.
+
+No CI result substitutes for these real-browser checks. Websites may reject synthetic pointer events, and canvas/WebGL or 3D boards may not be readable by the current detector.
