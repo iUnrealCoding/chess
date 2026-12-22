@@ -387,6 +387,7 @@ async function toggleAutoPlay():Promise<void>{
     if(!detectedBoardState.turnConfirmed)throw new Error("Confirm the side to move before enabling autonomous play.");
     const selectedSide=resolvedAutoPlaySide();
     if(!selectedSide)throw new Error("The site does not expose a reliable player color. Choose White or Black in the Color to play as selector, then start auto-play.");
+    if(detectedBoardState.playerColor&&detectedBoardState.playerColor!==selectedSide)throw new Error("Your manual color choice conflicts with the site's player-color indicator. Correct the selection before starting.");
     if(!maia.isReady)throw new Error("Load the local Maia3 model first.");
     if(boardScanBusy)throw new Error("Wait for the current board scan to finish.");
     if(!hasPersistentOffscreenController){autoPlaySide=selectedSide;boardMonitoringEnabled=true;autoPlayEnabled=true;autoPlayTabId=tab.id;autoPlayOrigin=new URL(tab.url!).origin;lastAutoPlayedFen="";autoPlayStatusMessage="Panel-owned Safari fallback active as "+(selectedSide==="w"?"White":"Black")+". Keep this panel open.";lastAnalysis=autoPlayStatusMessage;render();void maybeAutoPlayDetectedPosition();return;}
