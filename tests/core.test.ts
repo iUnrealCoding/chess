@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { applyMoveToClock, chooseThinkBudget, createClock, TIME_CONTROLS } from "../src/clock";
+import { applyMoveToClock, chooseThinkBudget, createClock, restoreClockAfterUndo, TIME_CONTROLS } from "../src/clock";
 import { chooseHumanMove, emptyProfile } from "../src/human";
 import { identifyOpening } from "../src/openings";
 import { archiveGame, emptyMemory } from "../src/memory";
@@ -28,6 +28,20 @@ describe("humanized chess foundations", () => {
     expect(chooseThinkBudget(new Chess().fen(),clock,"w",1)).toBeLessThanOrEqual(100);
     clock.whiteMs=0;
     expect(chooseThinkBudget(new Chess().fen(),clock,"w",1)).toBe(0);
+  });
+
+  it("restores the clock snapshot from before an undone full turn", () => {
+    const beforeHuman={whiteMs:55_000,blackMs:60_000,incrementMs:2_000,active:"w" as const};
+    const beforeAi={whiteMs:57_000,blackMs:48_000,incrementMs:2_000,active:"b" as const};
+    const history=[beforeHuman,beforeAi];
+    const restored=restoreClockAfterUndo(history,2,TIME_CONTROLS.blitz,"w");
+    expect(restored).toEqual(beforeHuman);
+    expect(history).toHaveLength(0);
+  });
+
+  it("keeps analysis clocks stopped when undoing an imported game", () => {
+    const restored=restoreClockAfterUndo([],1,TIME_CONTROLS.rapid,null);
+    expect(restored.active).toBeNull();
   });
 
   it("applies increment and switches the active clock after a move", () => {
