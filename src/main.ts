@@ -205,6 +205,7 @@ function onSquare(square: string) {
 
 async function verifyCandidateWithMaia(historyUci:string[],candidate:{uci:string},budgetMs:number,deadline:number):Promise<boolean>{
   const after=await maia.predict([...historyUci,candidate.uci],opponentElo,elo,1);
+  tickClock();
   let opponentWin=after.wdl.win;
   if(budgetMs>=5000&&Date.now()<deadline){
     const replies=after.candidates.slice(0,budgetMs>=30000?3:2);
@@ -212,12 +213,14 @@ async function verifyCandidateWithMaia(historyUci:string[],candidate:{uci:string
     for(const reply of replies){
       if(Date.now()>=deadline)break;
       const afterReply=await maia.predict([...historyUci,candidate.uci,reply.uci],elo,opponentElo,1);
+      tickClock();
       aiExpected+=reply.probability*(afterReply.wdl.win+afterReply.wdl.draw*.5);
       weight+=reply.probability;
       if(budgetMs>=15000&&Date.now()<deadline){
         for(const response of afterReply.candidates.slice(0,budgetMs>=30000?3:2)){
           if(Date.now()>=deadline)break;
           const afterResponse=await maia.predict([...historyUci,candidate.uci,reply.uci,response.uci],opponentElo,elo,1);
+          tickClock();
           opponentWin=Math.max(opponentWin,afterResponse.wdl.win);
         }
       }
@@ -247,6 +250,7 @@ async function aiMove() {
     const opponentRemaining=clockRemaining(aiSide==="w"?"b":"w");
     const temperature=Math.max(.85,Math.min(1.3,styleTemperature*gameDayTemperature+(tiltMovesRemaining>0 ? 0.08 : 0)+(fatigue*.08)+(remainingBeforeThink<=30000 ? 0.15 : 0)+(opponentRemaining<=30000 ? 0.04 : 0)));
     const prediction=await maia.predict(historyUci,elo,opponentElo,temperature);
+    tickClock();
     if(generation!==gameGeneration||game.fen()!==positionAtStart)return;
     const forcingCounterplay=game.moves({verbose:true}).some(move=>Boolean(move.captured)||move.san.includes("+")||Boolean(move.promotion));
     if(drawOfferPending){
