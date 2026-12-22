@@ -7,10 +7,11 @@ const MAIA3_REVISION="923df9a2e9396b54a09b168bb858ebbd5e5b76bc";
 const MAIA3_FILE_OID="611e23f07c6ae4a2b9fc994da633c034f70dc52c";
 const MAIA3_METADATA_URL="https://huggingface.co/api/models/bqrio/maia3-onnx/revision/"+MAIA3_REVISION;
 export const MAIA3_MODEL_URL="https://huggingface.co/bqrio/maia3-onnx/resolve/923df9a2e9396b54a09b168bb858ebbd5e5b76bc/maia3-79m.fp16.history.onnx";
-const DB="humanizedChess.maia3.cache.v1",STORE="models",KEY="maia3-79m-int32";
+const DB="humanizedChess.maia3.cache.v1",STORE="models",KEY="maia3-79m-fp16-history",LEGACY_KEY="maia3-79m-int32";
 export type MaiaPrediction={candidates:MaiaCandidate[];wdl:MaiaWdl;entropy:number};
 export type DownloadProgress=(received:number,total:number)=>void;
 function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains(STORE))r.result.createObjectStore(STORE);};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error??new Error("Cannot open model cache."));});}
+async function removeLegacyCache():Promise<void>{const db=await openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(LEGACY_KEY);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error??new Error("Could not clear obsolete Maia3 cache."));};});}
 async function readBlob():Promise<Blob|null>{const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readonly"),r=tx.objectStore(STORE).get(KEY);r.onsuccess=()=>{db.close();resolve(r.result instanceof Blob?r.result:null);};r.onerror=()=>{db.close();reject(r.error??new Error("Cannot read model cache."));};});}
 async function writeBlob(blob:Blob):Promise<void>{const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).put(blob,KEY);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error??new Error("Cannot save model cache."));};});}
 async function checkStorage():Promise<void>{if(!navigator.storage?.estimate)throw new Error("Cannot verify free local storage; download stopped.");const s=await navigator.storage.estimate();if(typeof s.quota!=="number"||typeof s.usage!=="number")throw new Error("Free storage is unknown; download stopped.");if(s.quota-s.usage<MAIA3_MODEL_BYTES*1.2)throw new Error("Insufficient verified free storage for the model plus working space.");}
@@ -41,8 +42,8 @@ async function download(onProgress:DownloadProgress):Promise<Blob>{
 export class Maia3Model{
  private session:ort.InferenceSession|null=null;private loading:Promise<void>|null=null;
  get isReady():boolean{return this.session!==null;}
- async loadCached():Promise<boolean>{if(this.session)return true;const blob=await readBlob();if(!blob)return false;await this.loadBlob(blob);return true;}
- async downloadAndLoad(onProgress:DownloadProgress):Promise<void>{if(this.session)return;await this.loadBlob(await download(onProgress));}
+ async loadCached():Promise<boolean>{if(this.session)return true;await removeLegacyCache();const blob=await readBlob();if(!blob)return false;if(blob.size!==MAIA3_MODEL_BYTES){await this.clearCachedModel();return false;}await this.loadBlob(blob);return true;}
+ async downloadAndLoad(onProgress:DownloadProgress):Promise<void>{if(this.session)return;await removeLegacyCache();await this.loadBlob(await download(onProgress));}
  private async loadBlob(blob:Blob):Promise<void>{
   if(this.session)return;if(this.loading){await this.loading;return;}
   this.loading=(async()=>{ort.env.wasm.wasmPaths=chrome.runtime.getURL("ort/");ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;const bytes=new Uint8Array(await blob.arrayBuffer());
@@ -65,5 +66,5 @@ export class Maia3Model{
   const candidates=legalMaiaCandidates(state.board,policy.data as Float32Array,temperature),raw=Array.from((value.data as Float32Array).slice(0,3)),max=Math.max(...raw),exps=raw.map(x=>Math.exp(x-max)),sum=exps.reduce((a,b)=>a+b,0)||1;
   const [loss,draw,win]=exps.map(x=>x/sum);return {candidates,wdl:{win,draw,loss},entropy:normalizedPolicyEntropy(candidates)};
  }
- async clearCachedModel():Promise<void>{if(this.session){await this.session.release();this.session=null;}const db=await openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(KEY);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error??new Error("Could not remove model cache."));};});}
+ async clearCachedModel():Promise<void>{if(this.session){await this.session.release();this.session=null;}const db=await openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(KEY);tx.objectStore(STORE).delete(LEGACY_KEY);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error??new Error("Could not remove model cache."));};});}
 }

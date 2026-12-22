@@ -254,7 +254,7 @@ async function aiMove() {
 
 async function downloadMaiaModel() {
   if(maiaBusy||maia.isReady)return;
-  const confirmed=window.confirm("Download Maia3 79M (313 MB) from its public, ungated model repository? No paid API, inference provider, cloud compute, subscription or trial is used. Your ISP or mobile provider may charge for data usage. Continue?");
+  const confirmed=window.confirm("Download Maia3 79M (156 MB) from its public, ungated model repository? No paid API, inference provider, cloud compute, subscription or trial is used. Your ISP or mobile provider may charge for data usage. Continue?");
   if(!confirmed)return;
   maiaBusy=true;maiaProgress=0;maiaStatus="Checking free local storage and the allowlisted public model source…";render();
   try{
@@ -269,7 +269,7 @@ async function downloadMaiaModel() {
   finally{maiaBusy=false;render();}
 }
 async function removeMaiaModel(){
-  if(maiaBusy||!window.confirm("Remove the locally cached Maia3 model? You will need to download the 313 MB file again before playing."))return;
+  if(maiaBusy||!window.confirm("Remove the locally cached Maia3 model? You will need to download the 156 MB file again before playing."))return;
   try{await maia.clearCachedModel();maiaStatus="Local model removed. No network request was made.";maiaProgress=0;}
   catch(error){maiaStatus="Could not remove local model: "+String(error);}
   render();
