@@ -19,7 +19,7 @@ delete manifest.side_panel;
 delete manifest.background;
 manifest.permissions=[...new Set([...(manifest.permissions??[]).filter(p=>p!=="sidePanel"),"storage","unlimitedStorage"])];
 manifest.action={...(manifest.action??{}),default_title:"Open Humanized Chess",default_popup:popup};
-manifest.browser_specific_settings={...(manifest.browser_specific_settings??{}),safari:{...(manifest.browser_specific_settings?.safari??{}),strict_min_version:"15.4"}};
+manifest.browser_specific_settings={...(manifest.browser_specific_settings??{}),safari:{...(manifest.browser_specific_settings?.safari??{}),strict_min_version:"17.0"}};
 await writeFile(manifestPath,JSON.stringify(manifest,null,2)+"\n");
 
 const required=["manifest.json",popup,"background.js","engine/stockfish-19-lite-single.js","engine/stockfish-19-lite-single.wasm"];
