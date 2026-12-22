@@ -1,5 +1,8 @@
 name: Build extension
 
+permissions:
+  contents: write
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
@@ -74,6 +77,26 @@ jobs:
         run: npm run build:safari
       - name: Package and build unsigned iOS app
         run: bash scripts/build-safari-ios.sh
+      - name: Verify IPA archive
+        run: |
+          test -s Humanized-Chess-iOS-unsigned.ipa
+          unzip -t Humanized-Chess-iOS-unsigned.ipa
+          unzip -l Humanized-Chess-iOS-unsigned.ipa | grep -E 'Payload/[^/]+\.app/PlugIns/.*\.appex/Info.plist'
+      - name: Publish IPA into repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p releases
+          cp Humanized-Chess-iOS-unsigned.ipa releases/Humanized-Chess-iOS-unsigned.ipa
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add releases/Humanized-Chess-iOS-unsigned.ipa
+          if git diff --cached --quiet; then
+            echo "IPA already matches the repository copy."
+          else
+            git commit -m "Publish unsigned iOS IPA [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
