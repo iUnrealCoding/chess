@@ -178,15 +178,17 @@
     void chrome.storage.local.set({[KEY]:state});
   };
   let suggestionLayer=null;
+  let visualBoardRect=null;
+  let visualBoardFlipped=false;
   const clearSuggestion=()=>{
     suggestionLayer?.remove();
     suggestionLayer=null;
   };
   const showSuggestion=(from,to)=>{
     const board=boardCandidates()[0];
-    if(!board)return;
-    const rect=board.getBoundingClientRect();
-    const flipped=!!board.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]")||!!document.querySelector(".orientation-black, .flipped, .board-flipped, [data-orientation=black]");
+    const rect=board?board.getBoundingClientRect():visualBoardRect;
+    if(!rect)return;
+    const flipped=board?(!!board.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]")||!!document.querySelector(".orientation-black, .flipped, .board-flipped, [data-orientation=black]")):visualBoardFlipped;
     const squareGeometry=square=>{
       const file=files.indexOf(square[0]),rank=Number(square[1]);
       const col=flipped?7-file:file,row=flipped?rank-1:8-rank,size=rect.width/8;
@@ -210,6 +212,7 @@
   chrome.runtime.onMessage.addListener((message)=>{
     if(message?.type==="HC_SHOW_SUGGESTION"&&/^[a-h][1-8]$/.test(message.from)&&/^[a-h][1-8]$/.test(message.to))showSuggestion(message.from,message.to);
     if(message?.type==="HC_CLEAR_SUGGESTION")clearSuggestion();
+    if(message?.type==="HC_SET_VISUAL_BOARD_RECT"&&message.rect){visualBoardRect=message.rect;visualBoardFlipped=message.orientation==="black";}
   });
   const start = () => {
     scan();
