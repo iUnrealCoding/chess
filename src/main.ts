@@ -107,13 +107,13 @@ function render() {
     <section class="panel"><div class="panel-title">Learning profile</div><div class="profile-grid"><span>Games <b>${memory.profile.games}</b></span><span>Observed <b>${memory.profile.opponentPatterns?.gamesObserved ?? 0}</b></span><span>Aggression <b>${Math.round(memory.profile.aggression)}%</b></span><span>Risk <b>${Math.round(memory.profile.risk)}%</b></span></div></section>
     <section class="panel"><div class="panel-title">Strength calibration · ${timeControlName}</div>
       <div class="analysis">${calibrationEstimate ? `Estimated performance: ${calibrationEstimate.estimatedElo} Elo · 95% range ${calibrationEstimate.lower95}–${calibrationEstimate.upper95} · ${Math.round(calibrationEstimate.scoreRate*100)}% score.` : "Record results against opponents with known ratings to estimate actual performance."}</div>
-      <div class="profile-grid"><span>Matches <b>${calibrationMatches.length}/100</b></span><span>AI colours <b>${calibrationWhite}W · ${calibrationBlack}B</b></span></div>
+      <div class="profile-grid"><span>Matches <b>${calibrationMatches.length}</b></span><span>AI colours <b>${calibrationWhite}W · ${calibrationBlack}B</b></span></div>
       <div class="calibration-controls">
         <label>Opponent rating <input id="calibration-elo" type="number" min="500" max="3500" value="1800"></label>
         <label>Result for AI <select id="calibration-result"><option value="win">AI win</option><option value="draw">Draw</option><option value="loss">AI loss</option></select></label>
         <button id="record-calibration" class="primary">Record rated match</button>
       </div>
-      <div class="muted">${calibrationEstimate?.reliable ? "Preliminary estimate available. Use more color-balanced games for a tighter interval." : "A preliminary signal requires at least 100 rated games at this time control. The UCI strength setting is not a measured rating."}</div>
+      <div class="muted">${calibrationEstimate?.reliable ? "Preliminary estimate available. More games will narrow the interval." : calibrationEstimate?.colorBalanced ? "The sample is color-balanced; record at least 100 games at this time control before treating the estimate as a preliminary signal." : "Record at least 100 games with at least 30 games as each AI colour, reasonably balanced. The UCI strength setting is not a measured rating."}</div>
     </section>
     <section class="panel"><div class="panel-title">Recent games</div>${recentGames.length ? recentGames.map(item=>`<div class="game-row"><div><b>${escapeHtml(item.opening || "Unclassified")}</b><small>${new Date(item.playedAt).toLocaleDateString()} · ${item.timeControl} · ${item.plies} plies</small></div><strong>${item.result}</strong><button data-load-game="${escapeHtml(item.id)}">Load</button></div>`).join("") : '<div class="muted">Completed games will be saved locally on this device.</div>'}</section>
     <footer>AI opponent · Local processing · Maximum configured strength 2200 Elo</footer>`;
