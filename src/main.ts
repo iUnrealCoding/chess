@@ -157,7 +157,8 @@ async function aiMove() {
     const budget = chooseThinkBudget(game.fen(), clock, aiSide, moveNumber);
     const lines = await engine.analyse(game.fen(), budget, 5);
     if (flaggedSide) return;
-    const previousUciMoves=game.history({ verbose:true }).map(move=>move.from+move.to+(move.promotion??""));\n    const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), previousUciMoves);
+    const previousUciMoves=game.history({ verbose:true }).map(move=>move.from+move.to+(move.promotion??""));
+    const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), previousUciMoves);
     if (uci) {
       const explanation = explainHumanMove(game.fen(),uci);
       game.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] as "q" | "r" | "b" | "n" | undefined });
