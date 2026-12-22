@@ -377,7 +377,7 @@ async function maybeAutoPlayDetectedPosition():Promise<void>{
         target.dispatchEvent(new MouseEvent("click",opts));
       };
       await clickSquare(from);await new Promise(resolve=>setTimeout(resolve,140));await clickSquare(to);
-      if(promotion){await new Promise(resolve=>setTimeout(resolve,300));const options=[...document.querySelectorAll("button,[role=button]")] as HTMLElement[];const queen=options.find(el=>/queen|promote.*queen|♕|♛/i.test((el.getAttribute("aria-label")||"")+" "+(el.getAttribute("title")||"")+" "+(el.textContent||"")));queen?.click();}
+      if(promotion){await new Promise(resolve=>setTimeout(resolve,300));const options=Array.from(document.querySelectorAll<HTMLElement>("button,[role=button]"));const queen=options.find(el=>/queen|promote.*queen|♕|♛/i.test((el.getAttribute("aria-label")||"")+" "+(el.getAttribute("title")||"")+" "+(el.textContent||"")));queen?.click();}
     },args:[candidate.uci.slice(0,2),candidate.uci.slice(2,4),state.boardRect,state.orientation==="black",promotion]});
     lastAnalysis="Move sent: "+move.san+". Verifying the website accepted it…";
     const deadline=Date.now()+6500;
