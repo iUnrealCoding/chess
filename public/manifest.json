@@ -3,7 +3,8 @@
   "name": "Humanized Chess",
   "short_name": "Humanized Chess",
   "version": "0.1.0",
-  "description": "A local chess opponent with adaptive human-style decision making, capped at 2200 Elo.",
+  "minimum_chrome_version": "114",
+  "description": "A local chess opponent with adaptive human-style decisions, local learning and a 2200 Elo configuration ceiling.",
   "permissions": ["storage", "sidePanel"],
   "background": {
     "service_worker": "background.js",
@@ -14,6 +15,5 @@
   },
   "side_panel": {
     "default_path": "sidepanel.html"
-  },
-  "icons": {}
+  }
 }
