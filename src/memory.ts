@@ -51,21 +51,100 @@ export function emptyMemory(): AppMemory {
   };
 }
 
-export async function loadMemory(): Promise<AppMemory> {
-  const stored = await chrome.storage.local.get(STORAGE_KEY);
-  const value = stored[STORAGE_KEY] as AppMemory | undefined;
-  if (!value || value.version !== 1) return emptyMemory();
-  const games=(value.games ?? []).map(game=>{
-    const legacy=game as ArchivedGame & { opponentElo?:number };
+function isRecord(value:unknown):value is Record<string,unknown>{return typeof value==="object"&&value!==null&&!Array.isArray(value);}
+function finite(value:unknown,fallback:number,min=-Number.MAX_VALUE,max=Number.MAX_VALUE):number{
+  return typeof value==="number"&&Number.isFinite(value)?Math.max(min,Math.min(max,value)):fallback;
+}
+function textValue(value:unknown,fallback=""):string{return typeof value==="string"?value:fallback;}
+
+/** Recover valid local data without allowing a damaged record to crash the app. */
+export function normalizeMemory(raw:unknown):AppMemory{
+  const base=emptyMemory();
+  if(!isRecord(raw)||raw.version!==1)return base;
+  const p=isRecord(raw.profile)?raw.profile:{};
+  const patterns=isRecord(p.opponentPatterns)?p.opponentPatterns:{};
+  const rawWeights=isRecord(p.styleWeights)?p.styleWeights:{};
+  const defaults=base.profile.styleWeights!;
+  const weights={
+    attacking:finite(rawWeights.attacking,defaults.attacking,0,1),
+    positional:finite(rawWeights.positional,defaults.positional,0,1),
+    technical:finite(rawWeights.technical,defaults.technical,0,1),
+    universal:finite(rawWeights.universal,defaults.universal,0,1)
+  };
+  const weightTotal=Object.values(weights).reduce((sum,value)=>sum+value,0);
+  if(weightTotal>0)for(const key of Object.keys(weights) as Array<keyof typeof weights>)weights[key]/=weightTotal;
+  else Object.assign(weights,defaults);
+  const preferred=isRecord(p.preferredOpenings)?Object.fromEntries(Object.entries(p.preferredOpenings).filter(([key,value])=>key.length>0&&typeof value==="number"&&Number.isFinite(value)&&value>=0).map(([key,value])=>[key,value as number])):{};
+  const recent=Array.isArray(p.recentResults)?p.recentResults.filter((v):v is number=>typeof v==="number"&&Number.isFinite(v)).map(v=>Math.max(0,Math.min(1,v))).slice(-30):[];
+  const games=(Array.isArray(raw.games)?raw.games:[]).filter(isRecord).map((g,index)=>{
+    const result=["1-0","0-1","1/2-1/2","*"].includes(String(g.result))?g.result as ArchivedGame["result"]:"*";
+    const legacyOpponent=finite(g.opponentElo,1800,600,2800);
+    const controls=["bullet","blitz","rapid","classical"];
+    const styles=["adaptive","attacking","positional","technical","universal"];
     return {
-      ...game,
-      aiScore:Number.isFinite(game.aiScore)?game.aiScore:0.5,
-      engineTargetElo:Number.isFinite(game.engineTargetElo)?game.engineTargetElo:(Number(legacy.opponentElo)||1800),
-      humanSide:(game.humanSide==="b"?"b":"w") as "w"|"b",
-      timeControl:game.timeControl ?? "rapid"
+      id:textValue(g.id,"recovered-"+index),
+      playedAt:textValue(g.playedAt,""),
+      pgn:textValue(g.pgn,""),
+      result,
+      aiScore:finite(g.aiScore,result==="*" ? 0 : .5,0,1),
+      engineTargetElo:finite(g.engineTargetElo,legacyOpponent,1400,2200),
+      humanSide:g.humanSide==="b"?"b" as const:"w" as const,
+      timeControl:controls.includes(String(g.timeControl))?String(g.timeControl):"rapid",
+      style:styles.includes(String(g.style))?String(g.style):"adaptive",
+      opening:textValue(g.opening,""),
+      plies:Math.floor(finite(g.plies,0,0,10000)),
+      notes:Array.isArray(g.notes)?g.notes.filter((v):v is string=>typeof v==="string").slice(0,50):[]
     };
-  });
-  return { ...emptyMemory(), ...value, profile: { ...emptyMemory().profile, ...value.profile }, games, calibrationGames:value.calibrationGames ?? [], openingRepertoire:value.openingRepertoire ?? [], openingTraps:value.openingTraps ?? [] };
+  }).slice(-MAX_GAMES);
+  const calibrationGames=(Array.isArray(raw.calibrationGames)?raw.calibrationGames:[]).filter(isRecord).filter(g=>
+    typeof g.opponentElo==="number"&&Number.isFinite(g.opponentElo)&&g.opponentElo>=500&&g.opponentElo<=3500
+    &&["win","draw","loss"].includes(String(g.result))
+  ).map((g,index)=>({
+    id:textValue(g.id,"recovered-calibration-"+index),
+    playedAt:textValue(g.playedAt,""),
+    opponentElo:g.opponentElo as number,
+    result:g.result as CalibrationRecord["result"],
+    ...(typeof g.timeControl==="string"?{timeControl:g.timeControl}:{}),
+    ...(g.aiColor==="w"||g.aiColor==="b"?{aiColor:g.aiColor}: {})
+  })).slice(-500);
+  const openingRepertoire=(Array.isArray(raw.openingRepertoire)?raw.openingRepertoire:[]).filter(isRecord).filter(x=>
+    typeof x.prefix==="string"&&typeof x.move==="string"&&typeof x.opening==="string"
+  ).map(x=>({
+    prefix:x.prefix as string,move:x.move as string,opening:x.opening as string,
+    games:Math.floor(finite(x.games,0,0,100000)),points:finite(x.points,0,0,100000),
+    wins:Math.floor(finite(x.wins,0,0,100000)),draws:Math.floor(finite(x.draws,0,0,100000)),
+    losses:Math.floor(finite(x.losses,0,0,100000)),updatedAt:textValue(x.updatedAt,"")
+  })).filter(x=>x.games>0).slice(-500);
+  const openingTraps=(Array.isArray(raw.openingTraps)?raw.openingTraps:[]).filter(isRecord).filter(x=>
+    typeof x.prefix==="string"&&typeof x.move==="string"&&typeof x.opening==="string"
+  ).map(x=>({
+    prefix:x.prefix as string,move:x.move as string,opening:x.opening as string,
+    count:Math.floor(finite(x.count,0,0,100000)),updatedAt:textValue(x.updatedAt,"")
+  })).filter(x=>x.count>0).slice(-200);
+  return {
+    version:1,
+    profile:{
+      games:Math.floor(finite(p.games,0,0,1000000)),
+      aggression:finite(p.aggression,50,0,100),
+      risk:finite(p.risk,50,0,100),
+      preferredOpenings:preferred,
+      recentResults:recent,
+      opponentPatterns:{
+        captures:finite(patterns.captures,0,0,100000),
+        checks:finite(patterns.checks,0,0,100000),
+        queenMovesEarly:finite(patterns.queenMovesEarly,0,0,100000),
+        castling:finite(patterns.castling,0,0,100000),
+        gamesObserved:Math.floor(finite(patterns.gamesObserved,0,0,1000000))
+      },
+      styleWeights:weights
+    },
+    games,calibrationGames,openingRepertoire,openingTraps
+  };
+}
+
+export async function loadMemory(): Promise<AppMemory> {
+  const stored=await chrome.storage.local.get(STORAGE_KEY);
+  return normalizeMemory(stored[STORAGE_KEY]);
 }
 
 export async function saveMemory(memory: AppMemory): Promise<void> {
