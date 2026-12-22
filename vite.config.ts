@@ -7,7 +7,8 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
-        sidepanel: "sidepanel.html"
+        sidepanel: "sidepanel.html",
+        offscreen: "offscreen.html"
       }
     }
   }
