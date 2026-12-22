@@ -105,7 +105,7 @@ export function normalizeMemory(raw:unknown):AppMemory{
     opponentElo:g.opponentElo as number,
     result:g.result as CalibrationRecord["result"],
     ...(typeof g.timeControl==="string"?{timeControl:g.timeControl}:{}),
-    ...(g.aiColor==="w"||g.aiColor==="b"?{aiColor:g.aiColor}: {})
+    ...(g.aiColor==="w"||g.aiColor==="b"?{aiColor:g.aiColor as "w"|"b"}: {})
   })).slice(-500);
   const openingRepertoire=(Array.isArray(raw.openingRepertoire)?raw.openingRepertoire:[]).filter(isRecord).filter(x=>
     typeof x.prefix==="string"&&typeof x.move==="string"&&typeof x.opening==="string"
