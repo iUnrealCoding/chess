@@ -61,16 +61,16 @@ export class ExternalGameTracker {
     }
 
     const prior = new Chess(previous.currentFen);
-    const matches = prior.moves({ verbose: true }).filter(move => {
+    const matches = prior.moves({ verbose: true }).flatMap(move => {
       const trial = new Chess(previous.currentFen);
       trial.move({ from: move.from, to: move.to, promotion: move.promotion });
-      return trial.fen() === fen || placement(trial.fen()) === currentPlacement && trial.turn() === next.turn();
+      return placement(trial.fen()) === currentPlacement && trial.turn() === next.turn() ? [{ move, resultingFen: trial.fen() }] : [];
     });
     if (matches.length === 1) {
-      const move = matches[0];
+      const { move, resultingFen } = matches[0];
       const uci = move.from + move.to + (move.promotion ?? "");
       const session: ExternalGameSession = {
-        ...previous, currentFen: fen, lastPlacement: currentPlacement,
+        ...previous, currentFen: resultingFen, lastPlacement: currentPlacement,
         historyUci: [...previous.historyUci, uci].slice(-256),
         updatedAt: Date.now(), status: next.isGameOver() ? "game-over" : "tracking",
         message: previous.historyComplete
