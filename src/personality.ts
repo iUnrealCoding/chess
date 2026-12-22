@@ -19,7 +19,7 @@ type GameObservations = {
 };
 
 export function derivePersonality(profile: HumanProfile, selected: Style): PersonalityState {
-  const weights = profile.styleWeights ?? { attacking: 0.2, positional: 0.3, technical: 0.2, universal: 0.3 };
+  const weights = profile.styleWeights ?? { attacking: 0.2, positional: 0.25, technical: 0.2, universal: 0.35 };
   const learned = Object.entries(weights).sort((a,b) => b[1] - a[1])[0]?.[0] ?? "universal";
   const style = selected === "adaptive" ? learned as Style : selected;
   const patterns = profile.opponentPatterns;
