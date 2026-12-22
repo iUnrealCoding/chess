@@ -205,7 +205,7 @@ async function aiMove() {
     const styleTemperature=style==="attacking"?1.08:style==="positional"?0.95:style==="technical"?0.90:style==="universal"?1.0:0.95+(memory.profile.risk/100)*0.16+(memory.profile.aggression/100)*0.04;
     const remainingBeforeThink=clockRemaining(aiSide);
     const opponentRemaining=clockRemaining(aiSide==="w"?"b":"w");
-    const temperature=Math.max(.85,Math.min(1.3,styleTemperature+(tiltMovesRemaining>0?.08:0)+(fatigue*.08)+(remainingBeforeThink<=30000?.15:0)+(opponentRemaining<=30000?.04:0)));
+    const temperature=Math.max(.85,Math.min(1.3,styleTemperature+(tiltMovesRemaining>0 ? 0.08 : 0)+(fatigue*.08)+(remainingBeforeThink<=30000 ? 0.15 : 0)+(opponentRemaining<=30000 ? 0.04 : 0)));
     const prediction=await maia.predict(historyUci,elo,opponentElo,temperature);
     const sideScore=wdlToCentipawns(prediction.wdl);
     const whiteScore=aiSide==="w"?sideScore:-sideScore;
