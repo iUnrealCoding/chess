@@ -73,12 +73,12 @@ class HumanPGN(Dataset):
     def __getitem__(self,i):
         r=self.rows[i]
         return {k:torch.tensor(r[k],dtype=torch.float32 if k in ("clocks","think") else torch.long)
-                for k in ("board","history","ratings","base","increment","clocks","think","move","outcome","side")}
+                for k in ("board","history","ratings","base","increment","clocks","think","think_target","move","outcome","side")}
 
 class ThreeHeadHumanModel(nn.Module):
     def __init__(self,width=256,layers=4):
         super().__init__()
-        self.square=nn.Embedding(13,width);self.move=nn.Embedding(4097,width)
+        self.square=nn.Embedding(13,width);self.move=nn.Embedding(4097,width);self.position=nn.Embedding(64+MAX_PLIES+1,width)
         self.meta=nn.Sequential(nn.Linear(9,width),nn.GELU(),nn.Linear(width,width))
         layer=nn.TransformerEncoderLayer(width,8,width*4,batch_first=True,norm_first=True)
         self.encoder=nn.TransformerEncoder(layer,layers)
@@ -116,7 +116,7 @@ def train(args):
             known=b["outcome"]>=0
             if known.any():loss=loss+.7*nn.functional.cross_entropy(wdl[known],b["outcome"][known])
             # Real elapsed time only; missing clock annotations are masked.
-            time_target=b["think"][:,-1].long()
+            time_target=b["think_target"].long()
             valid=time_target>=0
             if valid.any():loss=loss+.25*nn.functional.cross_entropy(think[valid],time_target[valid].clamp(0,180))
             opt.zero_grad();loss.backward();nn.utils.clip_grad_norm_(model.parameters(),1.0);opt.step()
