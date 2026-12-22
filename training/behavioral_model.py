@@ -80,11 +80,11 @@ class ThreeHeadHumanModel(nn.Module):
     def __init__(self,width=256,layers=4):
         super().__init__()
         self.square=nn.Embedding(13,width);self.move=nn.Embedding(4097,width);self.position=nn.Embedding(64+MAX_PLIES+1,width)
-        self.meta=nn.Sequential(nn.Linear(9,width),nn.GELU(),nn.Linear(width,width))
+        self.meta=nn.Sequential(nn.Linear(8,width),nn.GELU(),nn.Linear(width,width))
         layer=nn.TransformerEncoderLayer(width,8,width*4,batch_first=True,norm_first=True)
         self.encoder=nn.TransformerEncoder(layer,layers)
         self.shared=nn.Sequential(nn.LayerNorm(width),nn.Linear(width,width),nn.GELU())
-        self.policy=nn.Linear(width,4096);self.wdl=nn.Linear(width,3);self.think=nn.Linear(width,181)
+        self.policy=nn.Linear(width,4096);self.wdl=nn.Linear(width,3);self.think=nn.Linear(width,3601)
     def forward(self,board,history,ratings,base,increment,clocks,think,side):
         pieces=self.square((board+6).clamp(0,12))
         hist=self.move(history.clamp(0,4096))
@@ -119,7 +119,7 @@ def train(args):
             # Real elapsed time only; missing clock annotations are masked.
             time_target=b["think_target"].long()
             valid=time_target>=0
-            if valid.any():loss=loss+.25*nn.functional.cross_entropy(think[valid],time_target[valid].clamp(0,180))
+            if valid.any():loss=loss+.25*nn.functional.cross_entropy(think[valid],time_target[valid].clamp(0,3600))
             opt.zero_grad();loss.backward();nn.utils.clip_grad_norm_(model.parameters(),1.0);opt.step()
             total+=loss.item()
         print(f"epoch={epoch+1} loss={total/max(1,len(loader)):.4f}")
