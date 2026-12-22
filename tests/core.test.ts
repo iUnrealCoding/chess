@@ -67,7 +67,7 @@ describe("humanized chess foundations", () => {
       pgn: "",
       result: "1-0",
       aiScore: 0,
-      opponentElo: 1800,
+      engineTargetElo: 1800,
       style: "adaptive",
       opening: "Italian Game",
       plies: 20,
