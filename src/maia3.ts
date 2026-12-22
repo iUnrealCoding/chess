@@ -2,10 +2,11 @@ export {buildThinkTimeDistribution,sampleMaiaCandidate,sampleThinkSeconds,wdlToC
 import * as ort from "onnxruntime-web";
 import {assertFreeOnlyAction,isFreeOnlyHost} from "./free-only";
 import {encodeModelHistory,legalMaiaCandidates,normalizedPolicyEntropy,type MaiaCandidate,type MaiaWdl} from "./maia3-core";
-export const MAIA3_MODEL_BYTES=313204242;
-const MAIA3_REVISION="032064923ede496a0c2b7ef229c993768e891cc7";
-const MAIA3_METADATA_URL="https://huggingface.co/api/models/cstr/maia3-onnx-int32/revision/"+MAIA3_REVISION;
-export const MAIA3_MODEL_URL="https://huggingface.co/cstr/maia3-onnx-int32/resolve/032064923ede496a0c2b7ef229c993768e891cc7/maia3_79m_int32.onnx";
+export const MAIA3_MODEL_BYTES=156141348;
+const MAIA3_REVISION="923df9a2e9396b54a09b168bb858ebbd5e5b76bc";
+const MAIA3_FILE_OID="611e23f07c6ae4a2b9fc994da633c034f70dc52c";
+const MAIA3_METADATA_URL="https://huggingface.co/api/models/bqrio/maia3-onnx/revision/"+MAIA3_REVISION;
+export const MAIA3_MODEL_URL="https://huggingface.co/bqrio/maia3-onnx/resolve/923df9a2e9396b54a09b168bb858ebbd5e5b76bc/maia3-79m.fp16.history.onnx";
 const DB="humanizedChess.maia3.cache.v1",STORE="models",KEY="maia3-79m-int32";
 export type MaiaPrediction={candidates:MaiaCandidate[];wdl:MaiaWdl;entropy:number};
 export type DownloadProgress=(received:number,total:number)=>void;
@@ -19,11 +20,11 @@ async function verifyPublicFreeModelSource():Promise<void>{
  const response=await fetch(MAIA3_METADATA_URL,{method:"GET",redirect:"follow",cache:"no-store"});
  if(!response.ok)throw new Error("Could not verify the public model's free access status (HTTP "+response.status+"). Download stopped.");
  if(!isFreeOnlyHost(new URL(response.url).hostname))throw new Error("Free-only lock blocked the model metadata redirect.");
- const info=await response.json() as {sha?:string;gated?:boolean;private?:boolean;cardData?:{license?:string};siblings?:Array<{rfilename?:string;size?:number;lfs?:{size?:number}}>} ;
+ const info=await response.json() as {sha?:string;gated?:boolean;private?:boolean;cardData?:{license?:string};siblings?:Array<{rfilename?:string;size?:number;lfs?:{size?:number;oid?:string}}>} ;
  if(info.sha!==MAIA3_REVISION||info.gated!==false||info.private!==false)throw new Error("The pinned model revision is no longer verified as public and ungated. Download stopped.");
  if(info.cardData?.license!=="agpl-3.0")throw new Error("The model license metadata changed or is unavailable. Download stopped for review.");
- const file=info.siblings?.find(item=>item.rfilename==="maia3_79m_int32.onnx");
- if((file?.lfs?.size??file?.size)!==MAIA3_MODEL_BYTES)throw new Error("The pinned model file size could not be verified. Download stopped.");
+ const file=info.siblings?.find(item=>item.rfilename==="maia3-79m.fp16.history.onnx");
+ if((file?.lfs?.size??file?.size)!==MAIA3_MODEL_BYTES||file?.lfs?.oid!==MAIA3_FILE_OID)throw new Error("The pinned model file size or identity could not be verified. Download stopped.");
 }
 async function download(onProgress:DownloadProgress):Promise<Blob>{
  const source=new URL(MAIA3_MODEL_URL);assertFreeOnlyAction({kind:"public-static-model-download",host:source.hostname,estimatedCostUsd:0,requiresPayment:false,paidProvider:false,publicUngated:true,usageWithinFreeTier:true});
@@ -45,9 +46,9 @@ export class Maia3Model{
  private async loadBlob(blob:Blob):Promise<void>{
   if(this.session)return;if(this.loading){await this.loading;return;}
   this.loading=(async()=>{ort.env.wasm.wasmPaths=chrome.runtime.getURL("ort/");ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;const bytes=new Uint8Array(await blob.arrayBuffer());
-   try{this.session=await ort.InferenceSession.create(bytes,{executionProviders:["webgpu","wasm"],graphOptimizationLevel:"all"});}
-   catch{this.session=await ort.InferenceSession.create(bytes,{executionProviders:["wasm"],graphOptimizationLevel:"all"});}
-   if(["tokens","self_elo","oppo_elo"].some(n=>!this.session!.inputNames.includes(n)))throw new Error("Maia3 input signature mismatch.");
+   try{this.session=await ort.InferenceSession.create(bytes,{executionProviders:["webgpu","wasm"],graphOptimizationLevel:"basic"});}
+   catch{this.session=await ort.InferenceSession.create(bytes,{executionProviders:["wasm"],graphOptimizationLevel:"basic"});}
+   if(["tokens","history","elo_self","elo_oppo"].some(n=>!this.session!.inputNames.includes(n)))throw new Error("Maia3 input signature mismatch.");
    if(!this.session!.outputNames.includes("logits_move")||!this.session!.outputNames.includes("logits_value"))throw new Error("Maia3 policy/value outputs are missing.");
   })();
   try{await this.loading;}catch(e){this.session=null;throw e;}finally{this.loading=null;}
@@ -55,9 +56,10 @@ export class Maia3Model{
  async predict(history:string[],selfElo:number,oppoElo:number,temperature=1):Promise<MaiaPrediction>{
   if(!this.session)throw new Error("Maia3 is not loaded. Download the model first.");
   const state=encodeModelHistory(history),out=await this.session.run({
-   tokens:new ort.Tensor("float32",state.tokens,[1,64,96]),
-   self_elo:new ort.Tensor("int32",new Int32Array([Math.max(0,Math.min(5000,Math.round(selfElo)))]),[1]),
-   oppo_elo:new ort.Tensor("int32",new Int32Array([Math.max(0,Math.min(5000,Math.round(oppoElo)))]),[1])
+   tokens:new ort.Tensor("float32",state.currentTokens,[1,64,12]),
+   history:new ort.Tensor("float32",state.tokens,[1,64,96]),
+   elo_self:new ort.Tensor("float32",new Float32Array([Math.max(0,Math.min(5000,Math.round(selfElo)))]),[1]),
+   elo_oppo:new ort.Tensor("float32",new Float32Array([Math.max(0,Math.min(5000,Math.round(oppoElo)))]),[1])
   });
   const policy=out.logits_move,value=out.logits_value;if(!policy||!value)throw new Error("Maia3 returned incomplete outputs.");
   const candidates=legalMaiaCandidates(state.board,policy.data as Float32Array,temperature),raw=Array.from((value.data as Float32Array).slice(0,3)),max=Math.max(...raw),exps=raw.map(x=>Math.exp(x-max)),sum=exps.reduce((a,b)=>a+b,0)||1;

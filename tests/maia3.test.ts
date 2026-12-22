@@ -3,7 +3,7 @@ import {Chess} from "chess.js";
 import {encodeModelHistory,legalMaiaCandidates,maiaMoveIndex,tokenizeBoard,buildThinkTimeDistribution,normalizedPolicyEntropy} from "../src/maia3-core";
 import {assertFreeOnlyAction,isFreeOnlyHost,FREE_ONLY_RULES} from "../src/free-only";
 describe("Maia3 model encoding",()=>{
- it("encodes eight board snapshots in the 64x96 model input",()=>{const x=encodeModelHistory(["e2e4","e7e5","g1f3"]);expect(x.board.fen()).toContain("b KQkq");expect(x.tokens).toHaveLength(6144);expect(tokenizeBoard(new Chess())).toHaveLength(768);expect(x.tokens.some(v=>v===1)).toBe(true);});
+ it("encodes eight board snapshots in the 64x96 model input",()=>{const x=encodeModelHistory(["e2e4","e7e5","g1f3"]);expect(x.board.fen()).toContain("b KQkq");expect(x.tokens).toHaveLength(6144);expect(x.currentTokens).toHaveLength(768);expect(tokenizeBoard(new Chess())).toHaveLength(768);expect(x.tokens.some(v=>v===1)).toBe(true);});
  it("uses the source-destination policy index",()=>{const b=new Chess(),m=b.moves({verbose:true}).find(x=>x.from==="e2"&&x.to==="e4")!;expect(maiaMoveIndex(m,"w")).toBe(796);});
  it("mirrors black moves to the normalized white perspective",()=>{const b=new Chess();b.move("e4");const m=b.moves({verbose:true}).find(x=>x.from==="e7"&&x.to==="e5")!;expect(maiaMoveIndex(m,"b")).toBe(796);});
  it("maps promotions into the final 256 logits",()=>{const b=new Chess("7k/P7/8/8/8/8/8/7K w - - 0 1"),m=b.moves({verbose:true}).find(x=>x.from==="a7"&&x.to==="a8"&&x.promotion==="q")!;expect(maiaMoveIndex(m,"w")).toBe(4096);});

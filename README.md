@@ -30,7 +30,7 @@ npm test
 npm run build
 ```
 
-The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly engine and ONNX Runtime WebAssembly runtime into dist. Maia3 weights are not bundled. The user can optionally download the public 313 MB Maia3-79M ONNX checkpoint once; it is cached locally and inference runs in the browser. TypeScript, tests, manifest and local assets are verified during the build.
+The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly engine and ONNX Runtime WebAssembly runtime into dist. Maia3 weights are not bundled. The user can optionally download the public 156 MB Maia3-79M ONNX checkpoint once; it is cached locally and inference runs in the browser. TypeScript, tests, manifest and local assets are verified during the build.
 
 ### Load in Chrome or Edge
 
@@ -61,7 +61,7 @@ Maia3 is trained on Lichess human games and its rating conditioning uses the Lic
 
 ## Licensing
 
-Stockfish.js is GPL-3.0. Maia3-79M and the browser-compatible ONNX conversion are identified as AGPL-3.0. The model is downloaded directly from the public cstr/maia3-onnx-int32 repository at a pinned revision and is not bundled into the extension. Review AGPL-3.0 obligations and model provenance before redistributing the extension or serving it as a network service. Upstream: [CSSLab/maia3](https://github.com/CSSLab/maia3) and [Maia3-79M model card](https://huggingface.co/UofTCSSLab/Maia3-79M). Stockfish upstream: [nmrugg/stockfish.js](https://github.com/nmrugg/stockfish.js).
+Stockfish.js is GPL-3.0. Maia3-79M and the browser-compatible ONNX conversion are identified as AGPL-3.0. The model is downloaded directly from the public bqrio/maia3-onnx repository at a pinned revision and is not bundled into the extension. Review AGPL-3.0 obligations and model provenance before redistributing the extension or serving it as a network service. Upstream: [CSSLab/maia3](https://github.com/CSSLab/maia3) and [Maia3-79M model card](https://huggingface.co/UofTCSSLab/Maia3-79M). Stockfish upstream: [nmrugg/stockfish.js](https://github.com/nmrugg/stockfish.js).
 
 The Humanized Chess application code is separate from the bundled engine and should receive its own explicit license before public distribution.
 
