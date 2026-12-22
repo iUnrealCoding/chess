@@ -3,7 +3,7 @@ import { Chess } from "chess.js";
 import { applyMoveToClock, chooseThinkBudget, createClock, restoreClockAfterUndo, TIME_CONTROLS } from "../src/clock";
 import { chooseHumanMove, emptyProfile } from "../src/human";
 import { identifyOpening } from "../src/openings";
-import { archiveGame, emptyMemory } from "../src/memory";
+import { archiveGame, emptyMemory, normalizeMemory } from "../src/memory";
 import { identifyStrategicPlans, scorePlanMove } from "../src/plans";
 import { derivePersonality } from "../src/personality";
 
@@ -124,6 +124,16 @@ describe("humanized chess foundations", () => {
     expect(memory.profile.games).toBe(0);
     expect(memory.profile.recentResults).toHaveLength(0);
     expect(memory.profile.preferredOpenings).toEqual({});
+  });
+
+  it("recovers malformed local memory without crashing or trusting invalid fields", () => {
+    const recovered=normalizeMemory({version:1,profile:{aggression:"bad",recentResults:"bad",styleWeights:{attacking:0}},games:[null,{id:"ok",result:"1-0",aiScore:1,engineTargetElo:1900,humanSide:"b",timeControl:"blitz",style:"attacking",opening:"Test",plies:12,pgn:"",notes:[]}],calibrationGames:"bad",openingRepertoire:[null],openingTraps:[]});
+    expect(recovered.profile.aggression).toBe(50);
+    expect(recovered.profile.recentResults).toEqual([]);
+    expect(recovered.games).toHaveLength(1);
+    expect(recovered.games[0].id).toBe("ok");
+    expect(recovered.calibrationGames).toEqual([]);
+    expect(recovered.openingRepertoire).toEqual([]);
   });
 
   it("archives completed games without exceeding the memory model", () => {
