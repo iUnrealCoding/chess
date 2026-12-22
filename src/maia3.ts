@@ -15,10 +15,10 @@ async function removeLegacyCache():Promise<void>{const db=await openDb();await n
 async function readBlob():Promise<Blob|null>{const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readonly"),r=tx.objectStore(STORE).get(KEY);r.onsuccess=()=>{db.close();resolve(r.result instanceof Blob?r.result:null);};r.onerror=()=>{db.close();reject(r.error??new Error("Cannot read model cache."));};});}
 async function writeBlob(blob:Blob):Promise<void>{const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).put(blob,KEY);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error??new Error("Cannot save model cache."));};});}
 async function checkStorage():Promise<void>{if(!navigator.storage?.estimate)throw new Error("Cannot verify free local storage; download stopped.");const s=await navigator.storage.estimate();if(typeof s.quota!=="number"||typeof s.usage!=="number")throw new Error("Free storage is unknown; download stopped.");if(s.quota-s.usage<MAIA3_MODEL_BYTES*1.2)throw new Error("Insufficient verified free storage for the model plus working space.");}
-async function verifyPublicFreeModelSource():Promise<void>{
+async function verifyPublicFreeModelSource(signal?:AbortSignal):Promise<void>{
  const url=new URL(MAIA3_METADATA_URL);
  assertFreeOnlyAction({kind:"public-model-metadata-check",host:url.hostname,estimatedCostUsd:0,requiresPayment:false,paidProvider:false,publicUngated:true,usageWithinFreeTier:true});
- const response=await fetch(MAIA3_METADATA_URL,{method:"GET",redirect:"follow",cache:"no-store"});
+ const response=await fetch(MAIA3_METADATA_URL,{method:"GET",redirect:"follow",cache:"no-store",signal});
  if(!response.ok)throw new Error("Could not verify the public model's free access status (HTTP "+response.status+"). Download stopped.");
  if(!isFreeOnlyHost(new URL(response.url).hostname))throw new Error("Free-only lock blocked the model metadata redirect.");
  const info=await response.json() as {sha?:string;gated?:boolean;private?:boolean;cardData?:{license?:string};siblings?:Array<{rfilename?:string;size?:number;lfs?:{size?:number;oid?:string}}>} ;
@@ -27,15 +27,16 @@ async function verifyPublicFreeModelSource():Promise<void>{
  const file=info.siblings?.find(item=>item.rfilename==="maia3-79m.fp16.history.onnx");
  if((file?.lfs?.size??file?.size)!==MAIA3_MODEL_BYTES||file?.lfs?.oid!==MAIA3_FILE_OID)throw new Error("The pinned model file size or identity could not be verified. Download stopped.");
 }
-async function download(onProgress:DownloadProgress):Promise<Blob>{
+async function download(onProgress:DownloadProgress,signal?:AbortSignal):Promise<Blob>{
  const source=new URL(MAIA3_MODEL_URL);assertFreeOnlyAction({kind:"public-static-model-download",host:source.hostname,estimatedCostUsd:0,requiresPayment:false,paidProvider:false,publicUngated:true,usageWithinFreeTier:true});
- await verifyPublicFreeModelSource();
- await checkStorage();const response=await fetch(MAIA3_MODEL_URL,{method:"GET",redirect:"follow",cache:"no-store"});
+ if(signal?.aborted)throw new DOMException("Model download cancelled.","AbortError");
+ await verifyPublicFreeModelSource(signal);
+ await checkStorage();const response=await fetch(MAIA3_MODEL_URL,{method:"GET",redirect:"follow",cache:"no-store",signal});
  if(!response.ok)throw new Error("Model download failed: HTTP "+response.status+".");
  const host=new URL(response.url).hostname;if(!isFreeOnlyHost(host))throw new Error("Free-only lock blocked redirected host "+host+".");
  if(!response.body)throw new Error("Streaming download is unavailable.");
  const reader=response.body.getReader(),chunks:Uint8Array[]=[];let received=0;
- while(true){const item=await reader.read();if(item.done)break;if(item.value){received+=item.value.byteLength;if(received>MAIA3_MODEL_BYTES){await reader.cancel();throw new Error("Unexpected model size; partial download discarded.");}chunks.push(item.value);onProgress(received,MAIA3_MODEL_BYTES);}}
+ while(true){if(signal?.aborted){await reader.cancel();throw new DOMException("Model download cancelled.","AbortError");}const item=await reader.read();if(item.done)break;if(item.value){received+=item.value.byteLength;if(received>MAIA3_MODEL_BYTES){await reader.cancel();throw new Error("Unexpected model size; partial download discarded.");}chunks.push(item.value);onProgress(received,MAIA3_MODEL_BYTES);}}
  if(received!==MAIA3_MODEL_BYTES)throw new Error("Model size mismatch. Expected "+MAIA3_MODEL_BYTES+" bytes, received "+received+".");
  const parts=chunks.map(chunk=>chunk.buffer.slice(chunk.byteOffset,chunk.byteOffset+chunk.byteLength) as ArrayBuffer);const blob=new Blob(parts,{type:"application/octet-stream"});await writeBlob(blob);return blob;
 }
@@ -43,7 +44,7 @@ export class Maia3Model{
  private session:ort.InferenceSession|null=null;private loading:Promise<void>|null=null;private provider:"webgpu"|"wasm"|null=null;
  get isReady():boolean{return this.session!==null;}
  async loadCached():Promise<boolean>{if(this.session)return true;await removeLegacyCache();const blob=await readBlob();if(!blob)return false;if(blob.size!==MAIA3_MODEL_BYTES){await this.clearCachedModel();return false;}try{await this.loadBlob(blob);return true;}catch(error){try{await this.clearCachedModel();}catch{}throw error;}}
- async downloadAndLoad(onProgress:DownloadProgress):Promise<void>{if(this.session)return;await removeLegacyCache();const blob=await download(onProgress);try{await this.loadBlob(blob);}catch(error){try{await this.clearCachedModel();}catch{}throw error;}}
+ async downloadAndLoad(onProgress:DownloadProgress,signal?:AbortSignal):Promise<void>{if(this.session)return;await removeLegacyCache();const blob=await download(onProgress,signal);if(signal?.aborted)throw new DOMException("Model download cancelled.","AbortError");try{await this.loadBlob(blob);}catch(error){try{await this.clearCachedModel();}catch{}throw error;}}
  private async validateSession(session:ort.InferenceSession):Promise<void>{
   if(["tokens","history","elo_self","elo_oppo"].some(n=>!session.inputNames.includes(n)))throw new Error("Maia3 input signature mismatch.");
   if(!session.outputNames.includes("logits_move")||!session.outputNames.includes("logits_value"))throw new Error("Maia3 policy/value outputs are missing.");
