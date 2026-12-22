@@ -57,7 +57,7 @@ async function stopAutoPlay(reason = "Stopped by user.") {
 async function startAutoPlay(config) {
   const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   const tab = tabs[0];
-  if (!tab?.id || !tab.url || !tab.windowId || tab.id !== config.tabId || new URL(tab.url).origin !== config.origin) {
+  if (!tab?.id || !tab.url || tab.windowId === undefined || tab.id !== config.tabId || new URL(tab.url).origin !== config.origin) {
     throw new Error("The active tab changed. Scan the current chessboard again.");
   }
   if (!config.turnConfirmed || !["w", "b"].includes(config.turn) || !["w", "b"].includes(config.side)) {
