@@ -103,7 +103,7 @@ function inspectMove(
   let practical = 0;
 
   try {
-    const move = chess.move({ from, to, promotion: uci[4] });
+    const move = chess.move({ from, to, promotion: uci[4] as "q" | "r" | "b" | "n" | undefined });
     san = move.san;
     if (move.flags.includes("k") || move.flags.includes("q")) {
       naturalness += 2.8;
@@ -183,7 +183,7 @@ export function emptyProfile(): HumanProfile {
 export function explainHumanMove(fen: string, uci: string): string {
   const chess = new Chess(fen);
   const piece = chess.get(uci.slice(0,2) as never);
-  const move = chess.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] });
+  const move = chess.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] as "q" | "r" | "b" | "n" | undefined });
   const reasons: string[] = [];
   if (move.flags.includes("k") || move.flags.includes("q")) reasons.push("castles to improve king safety");
   if (move.captured) reasons.push(`captures the ${move.captured}`);
