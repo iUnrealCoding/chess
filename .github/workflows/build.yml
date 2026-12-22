@@ -33,6 +33,23 @@ jobs:
           path: humanized-chess-extension.zip
           retention-days: 74
 
+
+  live-online-chess-smoke:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/humanized-chess-extension' && contains(github.event.head_commit.message, '[live-e2e]')
+    name: Test live online chess flow
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Exercise production multiplayer APIs with two anonymous players
+        run: node scripts/test-online-chess-live.mjs
+        env:
+          SUPABASE_URL: https://myewrnalnfibllwrylhs.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_LzJJSNEiNhTiE2AujDhssw_nGxZRM8L
+
   safari-ios-unsigned:
     if: github.event_name == 'push'
     name: Build unsigned iOS Safari IPA
