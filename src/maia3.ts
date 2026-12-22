@@ -77,9 +77,9 @@ export class Maia3Model{
   })();
   try{await this.loading;}catch(e){this.session=null;throw e;}finally{this.loading=null;}
  }
- async predict(history:string[],selfElo:number,oppoElo:number,temperature=1):Promise<MaiaPrediction>{
+ async predict(history:string[],selfElo:number,oppoElo:number,temperature=1,startFen?:string):Promise<MaiaPrediction>{
   if(!this.session)throw new Error("Maia3 is not loaded. Download the model first.");
-  const state=encodeModelHistory(history);
+  const state=encodeModelHistory(history,startFen);
   const feeds={
    tokens:new ort.Tensor("float32",state.currentTokens,[1,64,12]),
    history:new ort.Tensor("float32",state.tokens,[1,64,96]),
