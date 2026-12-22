@@ -67,11 +67,11 @@ async function startAutoPlay(config) {
   await chrome.tabs.sendMessage(tab.id, { type: "HC_SET_TAB_ID", tabId: tab.id });
   const saved = await chrome.storage.local.get("humanizedChessExternalGames");
   const completeConfig = { ...config, externalGames: Array.isArray(saved.humanizedChessExternalGames) ? saved.humanizedChessExternalGames : [] };
+  await chrome.storage.local.set({ [CONFIG_KEY]: completeConfig });
+  await chrome.storage.local.remove(PENDING_KEY);
   await ensureOffscreenDocument();
   const response = await chrome.runtime.sendMessage({ target: "offscreen", type: "HC_OFFSCREEN_START", config: completeConfig });
   if (!response?.ok) throw new Error(response?.message || "Background Maia3 controller could not start.");
-  await chrome.storage.local.set({ [CONFIG_KEY]: completeConfig });
-  await chrome.storage.local.remove(PENDING_KEY);
   await setStatus("active", response.message, { tabId: config.tabId, origin: config.origin, side: config.side });
   return response;
 }
@@ -132,6 +132,8 @@ async function processTick() {
       await stopAutoPlay(result?.message || "The board could not be tracked safely.");
       return;
     }
+    const latestConfig = await chrome.storage.local.get(CONFIG_KEY);
+    if (!latestConfig[CONFIG_KEY] || latestConfig[CONFIG_KEY].tabId !== config.tabId || latestConfig[CONFIG_KEY].origin !== config.origin) return;
     const pending = stored[PENDING_KEY];
     if (pending) {
       if (result.placement === pending.expectedPlacement) {
@@ -146,6 +148,8 @@ async function processTick() {
       }
     }
     if (result.status === "move") {
+      const stillActive = await chrome.storage.local.get(CONFIG_KEY);
+      if (!stillActive[CONFIG_KEY] || stillActive[CONFIG_KEY].tabId !== config.tabId) return;
       const move = { from: result.from, to: result.to, boardRect: result.boardRect, orientation: result.orientation, promotion: result.promotion };
       await chrome.storage.local.set({ [PENDING_KEY]: { expectedPlacement: result.expectedPlacement, previousPlacement: result.placement, sentAt: Date.now(), san: result.san } });
       await clickMove(tab.id, move);
