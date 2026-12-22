@@ -1,15 +1,18 @@
 # Humanized Chess
 
-A local-first Manifest V3 browser extension for private chess games, training, and analysis.
+A local-first Chromium Manifest V3 side-panel extension for private chess games, training, and post-game analysis. The opponent is always identified as AI.
 
-## Product target
+## Product goals
 
-- AI opponent, explicitly identified as AI.
-- Configurable strength from 1400 to a hard product ceiling of 2200 Elo.
-- Human-style candidate selection: prefer natural, coherent moves only when they remain close in objective engine evaluation.
-- Adaptive personality and persistent opponent/game profiles.
-- Clock-aware thinking, game history, and post-game analysis.
-- No live-game overlay, move injection, or assistance on third-party chess sites.
+- Adjustable target strength from 1400 to 2200 UCI Elo.
+- Human-style candidate selection bounded by engine evaluation loss.
+- Strategic plan recognition for development, central control, king safety, open files, passed pawns and king attacks.
+- Adaptive personality with gradual learning across completed games.
+- Opponent tendency summaries stored locally.
+- Position-complexity and clock-aware engine search budgets.
+- Bullet, blitz, rapid and classical time controls.
+- PGN import/export, recent-game archive and local memory export.
+- No third-party live-game inspection, overlays, move injection or online-game assistance.
 
 ## Development
 
@@ -17,25 +20,39 @@ Requirements: Node.js 20+ and npm.
 
 ```bash
 npm install
+npm test
 npm run build
 ```
 
-The build copies the single-threaded Stockfish 19 Lite WebAssembly assets into `public/engine`, type-checks TypeScript, and creates the extension in `dist/`.
+The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly engine and its GPL license notices into `public/engine`, type-checks TypeScript, and creates the unpacked extension in `dist/`.
 
-Load the unpacked `dist` directory from `chrome://extensions` with Developer mode enabled. Click the extension icon to open its side panel.
+### Load in Chrome or Edge
+
+1. Run `npm install` and `npm run build`.
+2. Open `chrome://extensions` or `edge://extensions`.
+3. Enable Developer mode.
+4. Choose **Load unpacked** and select the generated `dist` directory.
+5. Click the extension icon to open the Humanized Chess side panel.
+
+The extension runs locally. Game archives and opponent profiles use `chrome.storage.local` and are not sent to a server.
 
 ## Architecture
 
-- Chrome Manifest V3 side panel: local chess interface.
-- `chess.js`: legal move generation, FEN, SAN, and game state.
-- Stockfish.js WebAssembly worker: local candidate analysis and strength limiting.
-- Human decision policy: bounded candidate selection with style preferences.
-- `chrome.storage.local`: on-device profile persistence.
+- Chrome Manifest V3 side panel and service worker.
+- `chess.js` for legal move generation, FEN, SAN, PGN and game state.
+- Stockfish.js 19 Lite single-threaded WASM for local candidate analysis.
+- Human decision policy with an evaluation-loss safety gate.
+- Strategic plan recognition and personality model.
+- Adaptive clock budget and local game memory.
 
-## Calibration
+See [Human Play Model](docs/HUMAN_PLAY_MODEL.md) for design principles and the next research milestones.
 
-An engine's UCI Elo limit is an approximation, not a guarantee of a particular human rating. Actual strength must be measured through repeated matches in a defined rating pool and time control. The human-style decision layer must never select a move outside its configured evaluation-loss budget when a tactical win or necessary defense is available.
+## Rating calibration
 
-## Engine licensing
+The UCI Elo limiter is a starting control, not a certified human rating. Actual playing strength depends on time control, hardware, engine build, and the rating pool. The 2200 ceiling is a product configuration cap; it must be calibrated through repeatable match batches before any claim of measured 2200 strength is made.
 
-Stockfish is distributed under GPL-3.0. This project must ship the corresponding license and source notices for the exact engine build used in releases. See the Stockfish.js project and package metadata before publishing binaries.
+## Licensing
+
+Stockfish.js is GPL-3.0. The build includes the engine license text and a third-party notice in the packaged extension. Review GPL-3.0 obligations and provide the corresponding source for the exact engine build when distributing the extension. Upstream: [nmrugg/stockfish.js](https://github.com/nmrugg/stockfish.js).
+
+The Humanized Chess application code is separate from the bundled engine and should receive its own explicit license before public distribution.
