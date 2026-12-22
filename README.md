@@ -5,7 +5,8 @@ A local-first Chromium Manifest V3 side-panel extension for private chess games,
 ## Product goals
 
 - Adjustable target strength from 1400 to 2200 UCI Elo.
-- Human-style candidate selection bounded by engine evaluation loss.
+- Maia3-79M human move prediction is the primary move selector, conditioned on AI and opponent Lichess ratings.
+- Maia policy sampling with local clock-aware think-time scheduling; Maia value head is used only for optional one-ply safety checks.
 - Strategic plan recognition for development, central control, king safety, open files, passed pawns and king attacks.
 - Adaptive personality with gradual learning across completed games.
 - Opponent tendency summaries stored locally.
@@ -29,7 +30,7 @@ npm test
 npm run build
 ```
 
-The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly engine and its GPL license notices into `public/engine`, type-checks TypeScript, verifies the final manifest and local assets, and creates the unpacked extension in `dist/`.
+The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly engine and ONNX Runtime WebAssembly runtime into dist. Maia3 weights are not bundled. The user can optionally download the public 313 MB Maia3-79M ONNX checkpoint once; it is cached locally and inference runs in the browser. TypeScript, tests, manifest and local assets are verified during the build.
 
 ### Load in Chrome or Edge
 
@@ -40,14 +41,14 @@ The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly en
 5. Click the extension icon to open the Humanized Chess side panel.
 6. Choose strength, colour, playing identity and time control, then click **New game**.
 
-The extension runs locally. Game archives, calibration records, settings and opponent profiles use `chrome.storage.local` and are not sent to a server. Every successful CI build also publishes a `humanized-chess-extension` ZIP artifact for 14 days under the [GitHub Actions workflow](https://github.com/iUnrealCoding/chess/actions/workflows/build.yml).
+The extension runs locally. Game archives, calibration records, settings and opponent profiles use chrome.storage.local and are not sent to a server. The Maia3 model file is stored in IndexedDB. No hosted inference, paid API, API key, subscription, paid trial or cloud compute is used. A hard-coded free-only gate allows only the public, ungated static model download from the pinned Hugging Face repository and its file CDN. The download is approximately 313 MB; the user must confirm it, and mobile/ISP data charges may still apply. Every successful CI build also publishes a `humanized-chess-extension` ZIP artifact for 14 days under the [GitHub Actions workflow](https://github.com/iUnrealCoding/chess/actions/workflows/build.yml).
 
 ## Architecture
 
 - Chrome Manifest V3 side panel and service worker.
 - `chess.js` for legal move generation, FEN, SAN, PGN and game state.
-- Stockfish.js 19 Lite single-threaded WASM for local candidate analysis.
-- Human decision policy with an evaluation-loss safety gate.
+- Maia3-79M ONNX policy/value model running locally through ONNX Runtime Web.
+- Stockfish.js 19 Lite single-threaded WASM is reserved for explicit user-requested analysis; it does not select moves.
 - Strategic plan recognition and personality model.
 - Adaptive clock budget and local game memory.
 - Match calibration helpers that estimate performance from rated game results.
@@ -56,10 +57,15 @@ See [Human Play Model](docs/HUMAN_PLAY_MODEL.md), [Behavior Design](docs/BEHAVIO
 
 ## Rating calibration
 
-The UCI Elo limiter is a starting control, not a certified human rating. Actual playing strength depends on time control, hardware, engine build, and the rating pool. The 2200 ceiling is a product configuration cap; it must be calibrated through repeatable, color-balanced match batches. Calibration output includes sample size and a rough uncertainty interval. Do not equate the UCI_Elo option with a measured human rating.
+Maia3 is trained on Lichess human games and its rating conditioning uses the Lichess rating scale. The 2200 setting is a target-conditioning ceiling, not a certified playing strength or FIDE conversion. Calibrate actual results through color-balanced match batches.
 
 ## Licensing
 
-Stockfish.js is GPL-3.0. The build includes the engine license text and a third-party notice in the packaged extension. Review GPL-3.0 obligations and provide the corresponding source for the exact engine build when distributing the extension. Upstream: [nmrugg/stockfish.js](https://github.com/nmrugg/stockfish.js).
+Stockfish.js is GPL-3.0. Maia3-79M and the browser-compatible ONNX conversion are identified as AGPL-3.0. The model is downloaded directly from the public cstr/maia3-onnx-int32 repository at a pinned revision and is not bundled into the extension. Review AGPL-3.0 obligations and model provenance before redistributing the extension or serving it as a network service. Upstream: [CSSLab/maia3](https://github.com/CSSLab/maia3) and [Maia3-79M model card](https://huggingface.co/UofTCSSLab/Maia3-79M). Stockfish upstream: [nmrugg/stockfish.js](https://github.com/nmrugg/stockfish.js).
 
 The Humanized Chess application code is separate from the bundled engine and should receive its own explicit license before public distribution.
+
+
+## Free-only rule
+
+See docs/FREE_ONLY_POLICY.md. The extension never uses paid inference providers, paid APIs, API keys, subscriptions, trials or hosted compute. It performs no automatic model download. The user explicitly confirms the one-time public model download after a local storage check.

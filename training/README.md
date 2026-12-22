@@ -16,3 +16,8 @@ python training/behavioral_model.py --pgn data/licensed/*.pgn --epochs 20 --outp
 ```
 
 The checkpoint is not a browser artifact. Export to ONNX or a compact browser runtime format in a separate, versioned release step, validate parity, and calibrate policy temperature and WDL reliability on held-out human games. No pretrained checkpoint is committed because no licensed corpus was supplied, and inventing one would defeat the purpose.
+
+
+## Active gameplay model
+
+The active extension move selector is Maia3-79M, not the experimental three-head trainer in behavioral_model.py. The trainer remains a research scaffold and is not loaded by the extension. Do not claim that its checkpoint is trained or used in gameplay. Maia3's published ONNX conversion supplies policy and WDL outputs; the extension derives think-time scheduling locally.

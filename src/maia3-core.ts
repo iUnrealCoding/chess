@@ -55,7 +55,7 @@ export function buildThinkTimeDistribution(c:ThinkContext):number[]{
  if(c.tiltMovesRemaining>0)mean*=.88;
  mean*=1+Math.max(0,Math.min(1,c.fatigue))*.18;
  if(c.previousThinkMs.length){const recent=c.previousThinkMs.slice(-5).reduce((a,b)=>a+b,0)/Math.min(5,c.previousThinkMs.length);mean=.82*mean+.18*Math.max(.2,recent/1000);}
- if(scramble){const fraction=c.timeControl==="blitz"?.16:c.timeControl==="bullet"?.12:c.timeControl==="rapid"?.1:.08;mean=Math.max(.1,Math.min(max,(c.remainingMs/1000+c.incrementMs/1000)*fraction));}
+ if(scramble){const fraction=c.timeControl==="blitz" ? 0.16 : c.timeControl==="bullet" ? 0.12 : c.timeControl==="rapid" ? 0.10 : 0.08;mean=Math.max(.1,Math.min(max,(c.remainingMs/1000+c.incrementMs/1000)*fraction));}
  else{mean=Math.min(max*.55,mean);if(!forced&&!openingFast&&c.policyEntropy<.25&&Math.random()<.035)mean=Math.min(max*.65,mean*1.8);}
  mean=Math.max(.12,mean);const sigma=Math.max(.38,Math.min(1.05,.42+c.policyEntropy*.45)),mu=Math.log(mean+.7)-sigma*sigma/2;
  const weights=Array.from({length:max+1},(_,s)=>{const x=Math.log(s+.7);return Math.exp(-.5*((x-mu)/sigma)**2)/Math.max(.7,s+.7);});
