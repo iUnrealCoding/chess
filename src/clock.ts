@@ -32,7 +32,9 @@ export function chooseThinkBudget(
   const chess = new Chess(fen);
   const timeLeft = Math.max(0, remainingMs(clock, side));
   const increment = clock.incrementMs;
-  const legalMoves = chess.moves().length;
+  const legal = chess.moves({ verbose:true });
+  const legalMoves = legal.length;
+  const forcingMoves = legal.filter(move => Boolean(move.captured) || move.san.includes("+") || Boolean(move.promotion)).length;
   const pieces = fen.split(" ")[0].replace(/\//g, "").replace(/[0-9]/g, "").length;
   const inCheck = chess.isCheck();
   const reserve = Math.max(1_500, timeLeft * (timeLeft < 30_000 ? 0.12 : 0.08));
@@ -43,7 +45,8 @@ export function chooseThinkBudget(
     + Math.min(0.9, Math.max(0, 30 - legalMoves) / 30)
     + (inCheck ? 0.45 : 0)
     + (pieces <= 12 ? 0.22 : 0)
-    + (pieces >= 24 && legalMoves >= 30 ? 0.12 : 0);
+    + (pieces >= 24 && legalMoves >= 30 ? 0.12 : 0)
+    + Math.min(0.45, forcingMoves / Math.max(1, legalMoves) * 1.4);
   const incrementAllowance = Math.min(increment * 0.65, 2_500);
   const budget = base * complexity * 0.45 + incrementAllowance;
   const lowClockCap = timeLeft < 8_000 ? Math.max(250, timeLeft * 0.18) : timeLeft * 0.42;
