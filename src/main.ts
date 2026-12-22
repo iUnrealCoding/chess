@@ -247,7 +247,23 @@ function render() {
   saveActiveSession();
 }
 
-function onSquare(square: string) {
+type PromotionChoice="q"|"r"|"b"|"n";
+function choosePromotion():Promise<PromotionChoice|null>{
+  return new Promise(resolve=>{
+    const overlay=document.createElement("div");
+    overlay.className="promotion-overlay";
+    overlay.innerHTML='<div class="promotion-dialog" role="dialog" aria-modal="true" aria-labelledby="promotion-title"><h2 id="promotion-title">Promote pawn</h2><p>Choose the piece for your promotion.</p><div class="promotion-options"><button data-promotion="q">Queen ♕</button><button data-promotion="r">Rook ♖</button><button data-promotion="b">Bishop ♗</button><button data-promotion="n">Knight ♘</button></div><button class="promotion-cancel" data-promotion="cancel">Cancel</button></div>';
+    const finish=(choice:PromotionChoice|null)=>{overlay.remove();resolve(choice);};
+    overlay.querySelectorAll<HTMLButtonElement>("[data-promotion]").forEach(button=>button.addEventListener("click",()=>{
+      const value=button.dataset.promotion;
+      finish(value==="q"||value==="r"||value==="b"||value==="n"?value:null);
+    }));
+    app.append(overlay);
+    overlay.querySelector<HTMLButtonElement>('[data-promotion="q"]')?.focus();
+  });
+}
+
+async function onSquare(square: string) {
   tickClock();
   if (busy || (isPrivateGame && !gameStarted) || game.isGameOver() || flaggedSide || resignedSide || drawAgreed || game.turn()!==humanSide) return;
   if (gameStarted && clockRemaining(humanSide)<=0) { flaggedSide=humanSide; void finishGame(); render(); return; }
@@ -255,15 +271,12 @@ function onSquare(square: string) {
     const move = game.moves({ square: selected as never, verbose: true }).find(candidate => candidate.to===square);
     if (move) {
       try {
-        let promotion:"q"|"r"|"b"|"n"="q";
+        let promotion:PromotionChoice="q";
         if(move.promotion){
-          const choice=window.prompt("Promote pawn to queen (q), rook (r), bishop (b), or knight (n):","q");
+          const choice=await choosePromotion();
           if(choice===null)return;
-          const normalized=choice.trim().toLowerCase();
-          if(!["q","r","b","n"].includes(normalized)){lastAnalysis="Invalid promotion choice. Choose q, r, b, or n.";render();return;}
-          promotion=normalized as "q"|"r"|"b"|"n";
+          promotion=choice;
         }
-        // window.prompt blocks the event loop; charge that elapsed time before accepting the move.
         tickClock();
         if(flaggedSide||game.isGameOver())return;
         clockHistory.push({...clock});
