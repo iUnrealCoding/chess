@@ -28,3 +28,27 @@ jobs:
           name: humanized-chess-extension
           path: humanized-chess-extension.zip
           retention-days: 14
+
+  safari-ios-unsigned:
+    name: Build unsigned iOS Safari IPA
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm install
+      - name: Run application tests
+        run: npm test
+      - name: Build Safari-compatible extension resources
+        run: npm run build:safari
+      - name: Package and build unsigned iOS app
+        run: bash scripts/build-safari-ios.sh
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: humanized-chess-ios-unsigned-ipa
+          path: Humanized-Chess-iOS-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
