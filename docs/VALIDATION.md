@@ -121,3 +121,8 @@ No CI result substitutes for these real-browser checks. Websites may reject synt
 - Switch tabs, navigate, reload, close the game tab, obscure the board, or reject a move. The service worker must stop the session and clear its persisted configuration.
 - Reopen the panel. It should restore the active/stopped status and leave the stop button available even if the panel's own model instance has not loaded yet.
 - Verify that repeated heartbeat status updates do not cause the entire panel to rerender continuously.
+
+
+## Universal active-tab reader limits
+
+The visual recognizer operates on the visible tab screenshot and is not tied to the online test site's DOM. DOM extraction is an optional higher-confidence path when a site exposes piece and turn metadata. Before enabling auto-play on a new site, verify board orientation, turn detection, square geometry, promotion UI, and whether the site accepts synthetic pointer input. A site that blocks synthetic input remains suggestion-only; the controller must stop rather than retry against an uncertain position. Browser permission prompts and active-tab capture permission must be granted by the user. Never infer a move from a partial, occluded, animated, or low-confidence board.
