@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Chess } from "chess.js";
 import { ExternalGameTracker } from "./external-game";
 
 describe("ExternalGameTracker", () => {
@@ -13,6 +14,20 @@ describe("ExternalGameTracker", () => {
     expect(move.lastMoveUci).toBe("e2e4");
     expect(move.session.historyUci).toEqual(["e2e4"]);
     expect(move.session.currentFen).toContain(" b KQkq - ");
+  });
+
+  it("does not mistake a legal knight cycle back to the initial layout for a new game", () => {
+    const tracker = new ExternalGameTracker();
+    const game = new Chess();
+    tracker.observe(12, "https://repeat.test", game.fen());
+    const moves = [["g1", "f3"], ["g8", "f6"], ["f3", "g1"], ["f6", "g8"]];
+    let last = null;
+    for (const [from, to] of moves) {
+      game.move({ from: from as never, to: to as never });
+      last = tracker.observe(12, "https://repeat.test", game.fen());
+    }
+    expect(last?.transition).toBe("single-move");
+    expect(last?.session.historyUci).toEqual(["g1f3", "g8f6", "f3g1", "f6g8"]);
   });
 
   it("preserves a legally capturable en-passant square", () => {
