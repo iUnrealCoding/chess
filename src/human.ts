@@ -1,4 +1,6 @@
+import { Chess } from "chess.js";
 import type { EngineLine } from "./engine";
+import { derivePersonality } from "./personality";
 
 export type Style = "adaptive" | "attacking" | "positional" | "technical" | "universal";
 export type HumanProfile = {
@@ -7,36 +9,166 @@ export type HumanProfile = {
   risk: number;
   preferredOpenings: Record<string, number>;
   recentResults: number[];
+  opponentPatterns?: {
+    captures: number;
+    checks: number;
+    queenMovesEarly: number;
+    castling: number;
+    gamesObserved: number;
+  };
+  styleWeights?: Record<"attacking" | "positional" | "technical" | "universal", number>;
 };
+
+type MoveFeatures = {
+  uci: string;
+  naturalness: number;
+  planFit: number;
+  practical: number;
+  scoreLoss: number;
+  san: string;
+};
+
+const CENTER = new Set(["d4", "e4", "d5", "e5", "c4", "f4", "c5", "f5"]);
 
 export function chooseHumanMove(
   lines: EngineLine[],
   style: Style,
-  profile: HumanProfile
+  profile: HumanProfile,
+  fen: string,
+  previousMoves: string[] = []
 ): string | null {
   if (!lines.length) return null;
-  const best = lines[0];
-  const tolerance = style === "technical" ? 22 : style === "attacking" ? 42 : 32;
-  const shortlist = lines.filter(line =>
-    best.mate !== null ? line.mate === best.mate : best.score - line.score <= tolerance
-  );
-  if (shortlist.length <= 1) return best.pv[0] ?? null;
+  const best = [...lines].sort((a,b) => a.multipv-b.multipv)[0];
+  const personality = derivePersonality(profile, style);
+  const tolerance = personality.style === "technical" ? 18
+    : personality.style === "attacking" ? 34
+    : personality.style === "positional" ? 26 : 28;
 
-  // A deliberately conservative first-pass human preference model.
-  // Tactical correctness remains anchored to the engine's MultiPV scores.
-  const ranked = shortlist.map(line => {
-    const move = line.pv[0] ?? "";
-    let naturalness = 0;
-    if (style === "attacking") naturalness += /[a-z][a-z][a-z][a-z][qrbn]?/.test(move) ? profile.aggression * 0.02 : 0;
-    if (style === "positional" || style === "universal" || style === "adaptive") naturalness += 1;
-    if (style === "technical") naturalness += 0.5;
-    const strengthPenalty = (best.score - line.score) / Math.max(1, tolerance);
-    return { move, utility: naturalness - strengthPenalty * 2 };
+  const candidates = lines.flatMap(line => {
+    const uci = line.pv[0];
+    if (!uci || uci.length < 4) return [];
+    const loss = evaluationLoss(best, line);
+    if (!Number.isFinite(loss) || loss > tolerance) return [];
+    if (best.mate !== null && line.mate !== null && Math.sign(best.mate) !== Math.sign(line.mate)) return [];
+    const features = inspectMove(fen, uci, previousMoves, personality);
+    return [{ ...features, scoreLoss: loss }];
+  });
+  if (!candidates.length) return best.pv[0] ?? null;
+  if (candidates.length === 1) return candidates[0].uci;
+
+  const ranked = candidates.map(candidate => {
+    const strengthCost = candidate.scoreLoss / Math.max(1, tolerance);
+    const utility = candidate.naturalness * 0.48
+      + candidate.planFit * 0.28
+      + candidate.practical * 0.24
+      - strengthCost * 2.4;
+    return { ...candidate, utility };
   }).sort((a,b) => b.utility-a.utility);
 
-  return ranked[0]?.move ?? best.pv[0] ?? null;
+  // Deterministic tie-breaking is intentional: no random move jitter masquerading as personality.
+  return ranked[0]?.uci ?? best.pv[0] ?? null;
+}
+
+function evaluationLoss(best: EngineLine, candidate: EngineLine): number {
+  if (best.mate !== null) {
+    if (candidate.mate === null) return 10_000;
+    if (Math.sign(best.mate) !== Math.sign(candidate.mate)) return 10_000;
+    return Math.max(0, Math.abs(candidate.mate) - Math.abs(best.mate)) * 100;
+  }
+  if (candidate.mate !== null) return candidate.mate > 0 ? 0 : 10_000;
+  return Math.max(0, best.score - candidate.score);
+}
+
+function inspectMove(
+  fen: string,
+  uci: string,
+  previousMoves: string[],
+  personality: ReturnType<typeof derivePersonality>
+): MoveFeatures {
+  const chess = new Chess(fen);
+  const side = chess.turn();
+  const from = uci.slice(0,2);
+  const to = uci.slice(2,4);
+  const movingPiece = chess.get(from as never);
+  const beforeMoveNumber = Number(fen.split(" ")[5] ?? "1");
+  let san = uci;
+  let naturalness = 0;
+  let planFit = 0;
+  let practical = 0;
+
+  try {
+    const move = chess.move({ from, to, promotion: uci[4] });
+    san = move.san;
+    if (move.flags.includes("k") || move.flags.includes("q")) {
+      naturalness += 2.8;
+      planFit += 2.2;
+    }
+    if (move.captured) {
+      naturalness += 0.8;
+      practical += 0.8;
+    }
+    if (move.san.includes("+") || move.san.includes("#")) {
+      naturalness += 1.1 + personality.aggression;
+      practical += 0.5;
+    }
+    if (move.promotion) {
+      naturalness += 3;
+      practical += 2;
+    }
+    if (movingPiece?.type === "p" && CENTER.has(to)) {
+      naturalness += 1.2;
+      planFit += 2.0;
+    }
+    if ((movingPiece?.type === "n" || movingPiece?.type === "b") && isHomeRank(from, side)) {
+      naturalness += 1.8;
+      planFit += 2.1;
+    }
+    if (movingPiece?.type === "q" && beforeMoveNumber <= 10 && !move.captured && !move.san.includes("+")) {
+      naturalness -= 1.5;
+      planFit -= 1.0;
+    }
+    if (movingPiece?.type === "k" && beforeMoveNumber < 20 && !move.flags.includes("k") && !move.flags.includes("q")) {
+      naturalness -= 0.9;
+    }
+    const fileDistance = Math.abs("abcdefgh".indexOf(to[0]) - 3.5);
+    const rankDistance = Math.abs(Number(to[1]) - (side === "w" ? 4.5 : 4.5));
+    if (movingPiece?.type === "n" || movingPiece?.type === "b") {
+      naturalness += Math.max(-0.4, 0.7 - (fileDistance + rankDistance) * 0.12);
+    }
+    const repeatedPieceMoves = previousMoves.slice(-6).filter(previous => previous.slice(0,2) === from).length;
+    naturalness -= repeatedPieceMoves * 0.55;
+    const opponentCaptures = personality.riskTolerance;
+    practical += move.captured ? 0.3 + opponentCaptures * 0.25 : 0;
+    if (personality.style === "attacking") {
+      naturalness += move.san.includes("+") ? 1.1 : 0;
+      practical += personality.aggression * (move.captured ? 0.15 : 0.05);
+    }
+    if (personality.style === "positional") {
+      planFit += CENTER.has(to) ? 1.0 : 0;
+      planFit += movingPiece?.type === "p" ? 0.25 : 0;
+    }
+    if (personality.style === "technical") {
+      practical += move.captured ? 0.5 : 0;
+      practical += move.flags.includes("k") || move.flags.includes("q") ? 0.4 : 0;
+    }
+  } catch {
+    return { uci, naturalness: -100, planFit: -100, practical: -100, scoreLoss: 0, san };
+  }
+  return { uci, naturalness, planFit, practical, scoreLoss: 0, san };
+}
+
+function isHomeRank(square: string, side: "w" | "b") {
+  return side === "w" ? square[1] === "1" : square[1] === "8";
 }
 
 export function emptyProfile(): HumanProfile {
-  return { games: 0, aggression: 50, risk: 50, preferredOpenings: {}, recentResults: [] };
+  return {
+    games: 0,
+    aggression: 50,
+    risk: 50,
+    preferredOpenings: {},
+    recentResults: [],
+    opponentPatterns: { captures: 0, checks: 0, queenMovesEarly: 0, castling: 0, gamesObserved: 0 },
+    styleWeights: { attacking: 0.25, positional: 0.25, technical: 0.25, universal: 0.25 }
+  };
 }
