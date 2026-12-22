@@ -12,7 +12,17 @@ describe("ExternalGameTracker", () => {
     expect(move.transition).toBe("single-move");
     expect(move.lastMoveUci).toBe("e2e4");
     expect(move.session.historyUci).toEqual(["e2e4"]);
-    expect(move.session.currentFen).toContain(" b KQkq e3 ");
+    expect(move.session.currentFen).toContain(" b KQkq - ");
+  });
+
+  it("preserves a legally capturable en-passant square", () => {
+    const tracker = new ExternalGameTracker();
+    const start = "rnbqkbnr/pppppppp/8/3P4/8/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1";
+    tracker.observe(3, "https://ep.test", start);
+    const result = tracker.observe(3, "https://ep.test", "rnbqkbnr/pppp1ppp/8/3Pp3/8/8/PPP1PPPP/RNBQKBNR w KQkq e6 0 2");
+    expect(result.transition).toBe("single-move");
+    expect(result.lastMoveUci).toBe("e7e5");
+    expect(result.session.currentFen).toContain(" w KQkq e6 ");
   });
 
   it("preserves castling rights through a tracked castle", () => {
