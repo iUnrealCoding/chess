@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const SITE = "https://humanized-chess-online.vercel.app";
+console.log("Starting two-context Chromium production UI test.");
 const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
 const errors = [];
 let roomCode = "";
