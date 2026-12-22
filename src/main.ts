@@ -48,6 +48,10 @@ let lastClockTick = Date.now();
 let lastAnalysis = "Maia3 79M is the primary move model. Download its weights to begin.";
 let evalScoreCp: number | null = null;
 let evalMate: number | null = null;
+let onlineSiteState: {origin:string;pgn:string;fen:string;roomCode:string;turn:string;capturedAt:number} | null = null;
+let onlineAnalysisBusy = false;
+void chrome.storage.local.get("humanizedChessSiteState").then(data=>{onlineSiteState=data.humanizedChessSiteState??null;render();}).catch(()=>undefined);
+chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.humanizedChessSiteState){onlineSiteState=changes.humanizedChessSiteState.newValue??null;render();}});
 
 const ACTIVE_SESSION_KEY="humanizedChess.activeGame.v1";
 type ActiveSession={
@@ -189,7 +193,7 @@ function render() {
   const calibrationBlack=calibrationMatches.length-calibrationWhite;
   app.innerHTML = `
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
-    <section class="panel"><div class="panel-title">Online chess site</div><div class="muted">Add a site origin in extension settings to enable the visible site indicator there. The local AI remains in this extension.</div><div class="actions"><button id="manage-sites" class="primary">Manage allowed sites</button></div></section>
+    <section class="panel"><div class="panel-title">Online chess site</div><div class="muted">Add a site origin in extension settings. On approved sites, the extension receives the current position and can request a local Maia3 move suggestion. It never submits moves automatically.</div><div class="actions"><button id="manage-sites" class="primary">Manage allowed sites</button></div><div id="online-site-status" class="analysis">${onlineSiteState?escapeHtml(onlineSiteState.origin)+(onlineSiteState.roomCode?" · Room "+escapeHtml(onlineSiteState.roomCode):"")+" · Position received":"No online position received yet. Open an allowed site and join a room."}</div><div class="actions"><button id="predict-online" ${!onlineSiteState||!maia.isReady||onlineAnalysisBusy?"disabled":""}>${onlineAnalysisBusy?"Predicting locally…":"Get Maia3 move suggestion"}</button></div></section>
     <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
     <section class="clocks"><div class="clock-card ${clock.active===humanSide?"active":""}"><small>YOU · ${humanSide==="w"?"WHITE":"BLACK"}</small><strong id="white-clock">${formatTime(humanSide==="w"?clock.whiteMs:clock.blackMs)}</strong></div><div class="clock-card ${clock.active!==humanSide && clock.active!==null?"active":""}"><small>AI · ${humanSide==="w"?"BLACK":"WHITE"}</small><strong id="black-clock">${formatTime(humanSide==="w"?clock.blackMs:clock.whiteMs)}</strong></div></section>
     <section class="panel maia-panel"><div class="panel-title">Primary move model · Maia3 79M</div><div id="maia-status" class="analysis">${escapeHtml(maiaStatus)}</div><div class="model-progress"><div id="maia-progress" style="width:${maiaProgress}%"></div></div><div class="actions"><button id="maia-download" class="primary" ${maiaBusy||maia.isReady?"disabled":""}>${maia.isReady?"Maia3 loaded locally":maiaBusy?"Preparing Maia3…":"Download Maia3 79M · 156 MB"}</button>${!maiaBusy&&!maia.isReady?'<button id="maia-load-cache">Load cached model</button>':""}<button id="maia-remove" ${maiaBusy?"disabled":""}>Remove cached model</button>${modelDownloadController?'<button id="maia-cancel">Cancel download</button>':""}</div><div class="muted">Free-only lock: ${FREE_ONLY_RULES.enabled?"ACTIVE":"BLOCKED"}. No paid inference, API keys, subscriptions, trials or hosted compute. The only network action is this optional public model download. It uses about 156 MB of data; your internet provider may charge for data usage.</div></section>\n    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
@@ -249,6 +253,27 @@ function render() {
   document.querySelectorAll<HTMLButtonElement>("[data-load-game]").forEach(button => button.addEventListener("click", () => loadArchivedGame(button.dataset.loadGame!)));
   saveActiveSession();
   document.querySelector("#manage-sites")?.addEventListener("click",()=>chrome.runtime.openOptionsPage());
+  document.querySelector("#predict-online")?.addEventListener("click",()=>void predictOnlineSiteMove());
+}
+
+async function predictOnlineSiteMove():Promise<void>{
+  if(onlineAnalysisBusy)return;
+  if(!maia.isReady){lastAnalysis="Load the local Maia3 model first. No hosted inference is used.";render();return;}
+  onlineAnalysisBusy=true;render();
+  try{
+    const stored=await chrome.storage.local.get(["humanizedChessSiteState","humanizedChessAllowedSites"]);
+    const state=stored.humanizedChessSiteState as typeof onlineSiteState;
+    const allowed=Array.isArray(stored.humanizedChessAllowedSites)?stored.humanizedChessAllowedSites as string[]:[];
+    if(!state||!allowed.includes(state.origin)){lastAnalysis="No current position from a saved, permitted website was found. Add the site in Manage allowed sites and reload its page.";return;}
+    const onlineGame=new Chess();onlineGame.loadPgn(state.pgn);
+    const history=onlineGame.history({verbose:true}).map(move=>move.from+move.to+(move.promotion??""));
+    const prediction=await maia.predict(history,elo,opponentElo,1);
+    const candidate=prediction.candidates[0];
+    if(!candidate){lastAnalysis="Maia3 returned no legal move for the website position.";return;}
+    const sanMove=onlineGame.move({from:candidate.uci.slice(0,2),to:candidate.uci.slice(2,4),promotion:candidate.uci[4] as "q"|"r"|"b"|"n"|undefined});
+    lastAnalysis="Online position from "+state.origin+(state.roomCode?" · room "+state.roomCode:"")+". Maia3 local suggestion: "+sanMove.san+" ("+candidate.uci+"), policy "+(candidate.probability*100).toFixed(1)+"%, W/D/L "+(prediction.wdl.win*100).toFixed(0)+"/"+(prediction.wdl.draw*100).toFixed(0)+"/"+(prediction.wdl.loss*100).toFixed(0)+". This is a suggestion only; it was not played on the website.";
+  }catch(error){lastAnalysis="Could not analyze the current website position: "+String(error);}
+  finally{onlineAnalysisBusy=false;render();}
 }
 
 type PromotionChoice="q"|"r"|"b"|"n";
