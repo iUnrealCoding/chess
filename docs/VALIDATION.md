@@ -79,3 +79,16 @@ The automated CI build cannot prove that the ONNX checkpoint executes correctly 
 
 Do not treat CI green status as a substitute for this browser/model smoke test. No browser runtime test is claimed until this record exists.
 NaN
+
+## iPhone Safari / unsigned IPA gates
+
+- Confirm the Safari-only manifest has a toolbar popup pointing at `sidepanel.html`, removes Chrome's `side_panel` and background service worker, retains only required storage and model-host permissions, and requests `unlimitedStorage` for the local profile.
+- Confirm the generated Xcode project contains an iOS app target and a Safari Web Extension target.
+- Build for generic `iphoneos` with code signing disabled. Inspect the IPA to confirm `Payload/*.app/PlugIns/*.appex` exists and neither the app nor extension contains a code signature or provisioning profile.
+- Re-sign the IPA using the intended sideloading tool and install it on a physical iPhone. A truly unsigned IPA is not directly installable by iOS.
+- Open the containing app, enable the Safari extension in iOS Settings, and launch its popup from Safari.
+- Test touch selection, legal-move indicators, underpromotion, board orientation, scrolling, Dynamic Type, narrow screens and keyboard/file-picker interactions.
+- Start a game, dismiss Safari's extension popup, wait, then reopen it. Confirm the same game and clock are restored and elapsed time is charged to the side that was thinking. Confirm an interrupted AI inference resumes safely after the local model is available.
+- Download Maia3 on device, close/reopen the popup, and verify IndexedDB cache persistence. Confirm the UI reports WebGPU or WASM accurately and that inference remains entirely local.
+- Test model download cancellation, offline startup, low-storage failure, malformed local session recovery, PGN import/export, archive restore, calibration and Stockfish analysis.
+- Measure peak RAM and thermal/battery behavior on the actual iPhone. A successful simulator or CI build is not a substitute.
