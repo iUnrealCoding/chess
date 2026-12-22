@@ -197,9 +197,8 @@ export function defaultSettings(): AppSettings {
   return { elo:2100, opponentElo:1800, style:"adaptive", humanSide:"w", timeControlName:"rapid" };
 }
 
-export async function loadSettings(): Promise<AppSettings> {
-  const stored=await chrome.storage.local.get(SETTINGS_KEY);
-  const value=stored[SETTINGS_KEY] as Partial<AppSettings> | undefined;
+export function normalizeSettings(raw:unknown):AppSettings{
+  const value=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw as Partial<AppSettings>:undefined;
   const defaults=defaultSettings();
   const savedElo=Number(value?.elo ?? defaults.elo);
   const styles=["adaptive","attacking","positional","technical","universal"];
@@ -211,6 +210,11 @@ export async function loadSettings(): Promise<AppSettings> {
     timeControlName:["bullet","blitz","rapid","classical"].includes(value?.timeControlName ?? "")
       ? value!.timeControlName! : defaults.timeControlName
   };
+}
+
+export async function loadSettings(): Promise<AppSettings> {
+  const stored=await chrome.storage.local.get(SETTINGS_KEY);
+  return normalizeSettings(stored[SETTINGS_KEY]);
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {
