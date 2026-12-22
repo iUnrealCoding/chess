@@ -37,7 +37,7 @@ export function emptyMemory(): AppMemory {
       preferredOpenings: {},
       recentResults: [],
       opponentPatterns: { captures: 0, checks: 0, queenMovesEarly: 0, castling: 0, gamesObserved: 0 },
-      styleWeights: { attacking: 0.2, positional: 0.3, technical: 0.2, universal: 0.3 }
+      styleWeights: { attacking: 0.2, positional: 0.25, technical: 0.2, universal: 0.35 }
     },
     games: [],
     calibrationGames: []
