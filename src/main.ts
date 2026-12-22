@@ -287,6 +287,7 @@ async function detectCurrentBoard():Promise<void>{
   try{
     const tab=await activeGameTab();
     if(tab.windowId===undefined||!tab.id)throw new Error("No active browser tab was found.");
+    boardMonitoringEnabled=true;
     await chrome.scripting.executeScript({target:{tabId:tab.id},files:["board-reader.js"]});
     await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_TAB_ID",tabId:tab.id});
     const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"png"});
@@ -315,7 +316,6 @@ async function detectCurrentBoard():Promise<void>{
     const session=observation.session;
     if(observation.transition==="resync")confirmed=false;
     visualTurn=chosenTurn;
-    boardMonitoringEnabled=true;
     detectedBoardState={version:3,tabId:tab.id,origin:activeOrigin,url:tab.url!,fen:session.currentFen,turn:new Chess(session.currentFen).turn(),turnConfirmed:confirmed,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,orientation:visual.orientation,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual",historyUci:session.historyUci,initialFen:session.initialFen,historyComplete:session.historyComplete,historyMessage:session.message};
     await chrome.storage.local.set({humanizedChessDetectedBoard:detectedBoardState,humanizedChessExternalGames:externalGames.all()});
     await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_VISUAL_BOARD_RECT",rect,orientation:visual.orientation});
