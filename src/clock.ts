@@ -65,3 +65,16 @@ export function applyMoveToClock(clock: ClockState, side: "w" | "b", spentMs: nu
   next.active = flagged ? null : side === "w" ? "b" : "w";
   return next;
 }
+
+/** Restore the pre-turn clock state when undoing one or two plies. */
+export function restoreClockAfterUndo(
+  history: ClockState[],
+  plies: number,
+  fallback: TimeControl,
+  nextSide: "w" | "b" | null
+): ClockState {
+  const count = Math.min(2, Math.max(0, Math.floor(plies)));
+  const snapshots = count ? history.splice(Math.max(0, history.length - count), count) : [];
+  const restored = snapshots[0] ?? createClock(fallback);
+  return { ...restored, active: nextSide };
+}
