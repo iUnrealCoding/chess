@@ -133,6 +133,7 @@ describe("humanized chess foundations", () => {
     expect(settings.elo).toBe(2200);
     expect(settings.opponentElo).toBe(600);
     expect(settings.humanSide).toBe("w");
+    expect(normalizeSettings({opponentElo:null}).opponentElo).toBe(1800);
   });
 
   it("recovers malformed local memory without crashing or trusting invalid fields", () => {
