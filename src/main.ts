@@ -346,7 +346,7 @@ async function maybeAutoPlayDetectedPosition():Promise<void>{
     const position=new Chess(state.fen);
     if(position.isGameOver())throw new Error("The observed game has ended.");
     const history=state.historyUci??[];
-    const temperature=style==="attacking"?1.08:style==="positional"?0.95:style==="technical"?.9:1;
+    const temperature=style==="attacking"?1.08:style==="positional"?0.95:style==="technical" ? 0.9 : 1;
     const prediction=await maia.predict(history,elo,opponentElo,temperature,state.initialFen??state.fen);
     if(!prediction.candidates.length)throw new Error("Maia3 returned no legal move.");
     const safeCandidates=[];
@@ -355,7 +355,7 @@ async function maybeAutoPlayDetectedPosition():Promise<void>{
       if(after.wdl.win<.985)safeCandidates.push(option);
     }
     if(!safeCandidates.length)throw new Error("The leading Maia3 candidates all fail the tactical safety check. Auto-play stopped instead of guessing.");
-    const candidate=sampleMaiaCandidate(safeCandidates,style==="attacking"?.99:.94)??safeCandidates[0];
+    const candidate=sampleMaiaCandidate(safeCandidates,style==="attacking" ? 0.99 : 0.94)??safeCandidates[0];
     const move=position.move({from:candidate.uci.slice(0,2),to:candidate.uci.slice(2,4),promotion:candidate.uci[4] as "q"|"r"|"b"|"n"|undefined});
     const latest=await chrome.storage.local.get("humanizedChessDetectedBoard");
     if(!autoPlayEnabled||latest.humanizedChessDetectedBoard?.fen!==state.fen)throw new Error("Position changed before the move could be played.");
