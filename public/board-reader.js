@@ -187,12 +187,12 @@
     if(!board)return;
     const rect=board.getBoundingClientRect();
     const flipped=!!board.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]")||!!document.querySelector(".orientation-black, .flipped, .board-flipped, [data-orientation=black]");
-    const point=square=>{
+    const squareGeometry=square=>{
       const file=files.indexOf(square[0]),rank=Number(square[1]);
-      const col=flipped?7-file:file,row=flipped?rank-1:8-rank;
-      return {x:rect.left+(col+.5)*rect.width/8,y:rect.top+(row+.5)*rect.height/8};
+      const col=flipped?7-file:file,row=flipped?rank-1:8-rank,size=rect.width/8;
+      return {x:rect.left+col*size,y:rect.top+row*size,size,cx:rect.left+(col+.5)*size,cy:rect.top+(row+.5)*size};
     };
-    const a=point(from),b=point(to);
+    const a=squareGeometry(from),b=squareGeometry(to);
     clearSuggestion();
     const ns="http://www.w3.org/2000/svg";
     const svg=document.createElementNS(ns,"svg");
@@ -203,8 +203,8 @@
     const defs=document.createElementNS(ns,"defs"),marker=document.createElementNS(ns,"marker");
     marker.setAttribute("id","hc-arrow-head");marker.setAttribute("markerWidth","8");marker.setAttribute("markerHeight","8");marker.setAttribute("refX","6");marker.setAttribute("refY","3");marker.setAttribute("orient","auto");
     const head=document.createElementNS(ns,"path");head.setAttribute("d","M0,0 L0,6 L6,3 z");head.setAttribute("fill","#16c7c1");marker.append(head);defs.append(marker);svg.append(defs);
-    for(const p of [a,b]){const circle=document.createElementNS(ns,"circle");circle.setAttribute("cx",p.x);circle.setAttribute("cy",p.y);circle.setAttribute("r",Math.max(12,rect.width/25));circle.setAttribute("fill","#16c7c1");circle.setAttribute("fill-opacity",".28");svg.append(circle);}
-    const line=document.createElementNS(ns,"line");line.setAttribute("x1",a.x);line.setAttribute("y1",a.y);line.setAttribute("x2",b.x);line.setAttribute("y2",b.y);line.setAttribute("stroke","#16c7c1");line.setAttribute("stroke-width",Math.max(7,rect.width/65));line.setAttribute("stroke-linecap","round");line.setAttribute("stroke-dasharray",Math.max(8,rect.width/32)+" "+Math.max(5,rect.width/55));line.setAttribute("marker-end","url(#hc-arrow-head)");line.setAttribute("opacity",".96");svg.append(line);
+    for(const p of [a,b]){const square=document.createElementNS(ns,"rect");square.setAttribute("x",p.x);square.setAttribute("y",p.y);square.setAttribute("width",p.size);square.setAttribute("height",p.size);square.setAttribute("fill","#16c7c1");square.setAttribute("fill-opacity",".38");svg.append(square);const circle=document.createElementNS(ns,"circle");circle.setAttribute("cx",p.cx);circle.setAttribute("cy",p.cy);circle.setAttribute("r",Math.max(12,rect.width/25));circle.setAttribute("fill","#16c7c1");circle.setAttribute("fill-opacity",".28");svg.append(circle);}
+    const line=document.createElementNS(ns,"line");line.setAttribute("x1",a.cx);line.setAttribute("y1",a.cy);line.setAttribute("x2",b.cx);line.setAttribute("y2",b.cy);line.setAttribute("stroke","#16c7c1");line.setAttribute("stroke-width",Math.max(7,rect.width/65));line.setAttribute("stroke-linecap","round");line.setAttribute("stroke-dasharray",Math.max(8,rect.width/32)+" "+Math.max(5,rect.width/55));line.setAttribute("marker-end","url(#hc-arrow-head)");line.setAttribute("opacity",".96");svg.append(line);
     document.documentElement.append(svg);suggestionLayer=svg;
   };
   chrome.runtime.onMessage.addListener((message)=>{
