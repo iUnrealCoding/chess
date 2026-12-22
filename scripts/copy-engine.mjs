@@ -28,6 +28,7 @@ await writeFile(resolve(target, "THIRD_PARTY_NOTICE.txt"), [
   "Copyright belongs to the Stockfish and Stockfish.js contributors.",
   "The engine is licensed under GNU GPL version 3. See Stockfish-COPYING.txt.",
   "Upstream project: https://github.com/nmrugg/stockfish.js",
+  "Corresponding source release: https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.2",
   "Pinned npm package: https://www.npmjs.com/package/stockfish/v/19.0.2",
   "The Humanized Chess application code is separately licensed; bundling the GPL engine carries its own distribution obligations."
 ].join("\n") + "\n");
