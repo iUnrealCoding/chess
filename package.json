@@ -11,13 +11,13 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "chess.js": "^1.4.0",
-    "stockfish": "^19.0.2"
+    "chess.js": "1.4.0",
+    "stockfish": "19.0.2"
   },
   "devDependencies": {
-    "@types/chrome": "^0.0.316",
-    "typescript": "^5.8.3",
-    "vite": "^6.2.0",
-    "vitest": "^4.1.12"
+    "@types/chrome": "0.0.316",
+    "typescript": "5.8.3",
+    "vite": "6.4.6",
+    "vitest": "4.1.12"
   }
 }
