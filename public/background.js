@@ -77,6 +77,7 @@ async function startAutoPlay(config) {
   return response;
 }
 async function clickMove(tabId, move) {
+  await chrome.tabs.sendMessage(tabId, { type: "HC_SET_VISUAL_BOARD_RECT", rect: move.boardRect, orientation: move.orientation });
   await chrome.tabs.sendMessage(tabId, { type: "HC_SHOW_SUGGESTION", from: move.from, to: move.to });
   await chrome.scripting.executeScript({
     target: { tabId },
