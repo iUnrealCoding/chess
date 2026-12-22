@@ -38,7 +38,7 @@ The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly en
 4. Choose **Load unpacked** and select the generated `dist` directory.
 5. Click the extension icon to open the Humanized Chess side panel.
 
-The extension runs locally. Game archives, calibration records, settings and opponent profiles use `chrome.storage.local` and are not sent to a server.
+The extension runs locally. Game archives, calibration records, settings and opponent profiles use `chrome.storage.local` and are not sent to a server. Every successful CI build also publishes a `humanized-chess-extension` ZIP artifact for 14 days under the GitHub Actions run.
 
 ## Architecture
 
