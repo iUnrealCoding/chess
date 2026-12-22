@@ -32,6 +32,15 @@ describe("strength calibration", () => {
     expect(estimate?.scoreRate).toBe(0.5);
   });
 
+  it("filters calibration by time control", () => {
+    const estimate=estimateStrength([
+      ...Array.from({length:100},()=>({opponentElo:1800,result:"win" as const,timeControl:"rapid"})),
+      ...Array.from({length:100},()=>({opponentElo:2200,result:"loss" as const,timeControl:"blitz"}))
+    ],"rapid");
+    expect(estimate?.estimatedElo).toBeGreaterThan(1800);
+    expect(estimate?.games).toBe(100);
+  });
+
   it("ignores invalid rating records", () => {
     const estimate = estimateStrength([
       { opponentElo: 1800, result: "win" },
