@@ -346,7 +346,8 @@ async function detectCurrentBoard():Promise<void>{
       chosenTurn=previous.turn==="w"?"b":"w";
       confirmed=true;
     }
-    const candidateFen=visual.fen.replace(/ [wb] /," "+chosenTurn+" ");
+    const standardStart="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+    const candidateFen=visual.placement+" "+chosenTurn+" "+(visual.placement===standardStart&&chosenTurn==="w"?"KQkq":"-")+" - 0 1";
     const observation=externalGames.observe(tab.id,activeOrigin,candidateFen);
     const session=observation.session;
     if(observation.transition==="resync")confirmed=false;
