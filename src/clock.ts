@@ -31,6 +31,7 @@ export function chooseThinkBudget(
 ): number {
   const chess = new Chess(fen);
   const timeLeft = Math.max(0, remainingMs(clock, side));
+  if (timeLeft === 0) return 0;
   const increment = clock.incrementMs;
   const legal = chess.moves({ verbose:true });
   const legalMoves = legal.length;
@@ -50,14 +51,17 @@ export function chooseThinkBudget(
   const incrementAllowance = Math.min(increment * 0.65, 2_500);
   const budget = base * complexity * 0.45 + incrementAllowance;
   const lowClockCap = timeLeft < 8_000 ? Math.max(250, timeLeft * 0.18) : timeLeft * 0.42;
-  return Math.round(Math.max(250, Math.min(budget, lowClockCap, 25_000)));
+  return Math.round(Math.min(timeLeft, Math.max(1, Math.min(budget, lowClockCap, 25_000))));
 }
 
 export function applyMoveToClock(clock: ClockState, side: "w" | "b", spentMs: number): ClockState {
   const next = { ...clock };
-  const remaining = Math.max(0, remainingMs(clock, side) - Math.max(0, spentMs) + clock.incrementMs);
+  const before = Math.max(0, remainingMs(clock, side));
+  const spent = Math.max(0, Number.isFinite(spentMs) ? spentMs : 0);
+  const flagged = before === 0 || spent >= before;
+  const remaining = flagged ? 0 : before - spent + clock.incrementMs;
   if (side === "w") next.whiteMs = remaining;
   else next.blackMs = remaining;
-  next.active = side === "w" ? "b" : "w";
+  next.active = flagged ? null : side === "w" ? "b" : "w";
   return next;
 }
