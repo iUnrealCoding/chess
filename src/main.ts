@@ -2,9 +2,10 @@ import { Chess, type Square } from "chess.js";
 import { ChessEngine } from "./engine";
 import { chooseHumanMove, explainHumanMove, type Style } from "./human";
 import { chooseThinkBudget, createClock, TIME_CONTROLS, type ClockState } from "./clock";
-import { archiveGame, emptyMemory, loadMemory, loadSettings, saveMemory, saveSettings, type AppMemory, type AppSettings } from "./memory";
+import { archiveGame, emptyMemory, loadMemory, loadSettings, recordCalibrationGame, resetLearningProfile, saveMemory, saveSettings, type AppMemory, type AppSettings } from "./memory";
 import { derivePersonality, learnFromGame } from "./personality";
 import { identifyOpening } from "./openings";
+import { estimateStrength, type MatchResult } from "./calibration";
 import "./style.css";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -81,6 +82,10 @@ function render() {
   const targets = new Set(legal.map(move => move.to));
   const result = currentResult();
   const recentGames = [...memory.games].reverse().slice(0,5);
+  const calibrationEstimate=estimateStrength(memory.calibrationGames,timeControlName);
+  const calibrationMatches=memory.calibrationGames.filter(match=>match.timeControl===timeControlName);
+  const calibrationWhite=calibrationMatches.filter(match=>match.aiColor==="w").length;
+  const calibrationBlack=calibrationMatches.length-calibrationWhite;
   app.innerHTML = `
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
     <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
@@ -92,11 +97,21 @@ function render() {
       <label>Playing identity<select id="style"><option value="adaptive">Adaptive</option><option value="universal">Universal</option><option value="attacking">Attacking</option><option value="positional">Positional</option><option value="technical">Technical</option></select></label>
       <label>Time control<select id="time-control"><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
       <div class="actions"><button id="new-game" class="primary">New game</button><button id="undo">Undo turn</button><button id="analyse">Analyse</button></div>
-      <div class="actions"><button id="export-pgn">Export PGN</button><button id="import-pgn">Import PGN</button><button id="export-memory">Export memory</button></div>
+      <div class="actions"><button id="export-pgn">Export PGN</button><button id="import-pgn">Import PGN</button><button id="export-memory">Export memory</button><button id="reset-learning">Reset learning</button></div>
       <input id="pgn-file" type="file" accept=".pgn,.txt,text/plain" hidden>
     </section>
     <section class="panel"><div class="panel-title">Position and decision notes</div><div id="analysis" class="analysis">${escapeHtml(lastAnalysis)}</div><div class="moves">${game.history().length ? escapeHtml(game.history().join(" · ")) : "Move history will appear here."}</div></section>
     <section class="panel"><div class="panel-title">Learning profile</div><div class="profile-grid"><span>Games <b>${memory.profile.games}</b></span><span>Observed <b>${memory.profile.opponentPatterns?.gamesObserved ?? 0}</b></span><span>Aggression <b>${Math.round(memory.profile.aggression)}%</b></span><span>Risk <b>${Math.round(memory.profile.risk)}%</b></span></div></section>
+    <section class="panel"><div class="panel-title">Strength calibration · ${timeControlName}</div>
+      <div class="analysis">${calibrationEstimate ? `Estimated performance: ${calibrationEstimate.estimatedElo} Elo · 95% range ${calibrationEstimate.lower95}–${calibrationEstimate.upper95} · ${Math.round(calibrationEstimate.scoreRate*100)}% score.` : "Record results against opponents with known ratings to estimate actual performance."}</div>
+      <div class="profile-grid"><span>Matches <b>${calibrationMatches.length}/100</b></span><span>AI colours <b>${calibrationWhite}W · ${calibrationBlack}B</b></span></div>
+      <div class="calibration-controls">
+        <label>Opponent rating <input id="calibration-elo" type="number" min="500" max="3500" value="1800"></label>
+        <label>Result for AI <select id="calibration-result"><option value="win">AI win</option><option value="draw">Draw</option><option value="loss">AI loss</option></select></label>
+        <button id="record-calibration" class="primary">Record rated match</button>
+      </div>
+      <div class="muted">${calibrationEstimate?.reliable ? "Preliminary estimate available. Use more color-balanced games for a tighter interval." : "A preliminary signal requires at least 100 rated games at this time control. The UCI strength setting is not a measured rating."}</div>
+    </section>
     <section class="panel"><div class="panel-title">Recent games</div>${recentGames.length ? recentGames.map(item=>`<div class="game-row"><div><b>${escapeHtml(item.opening || "Unclassified")}</b><small>${new Date(item.playedAt).toLocaleDateString()} · ${item.plies} plies</small></div><strong>${item.result}</strong><button data-load-game="${escapeHtml(item.id)}">Load</button></div>`).join("") : '<div class="muted">Completed games will be saved locally on this device.</div>'}</section>
     <footer>AI opponent · Local processing · Maximum configured strength 2200 Elo</footer>`;
   (document.querySelector("#style") as HTMLSelectElement).value = style;
@@ -119,6 +134,8 @@ function render() {
   document.querySelector("#import-pgn")!.addEventListener("click", () => document.querySelector<HTMLInputElement>("#pgn-file")!.click());
   document.querySelector("#pgn-file")!.addEventListener("change", importPgn);
   document.querySelector("#export-memory")!.addEventListener("click", exportMemory);
+  document.querySelector("#record-calibration")!.addEventListener("click", () => void recordCalibration());
+  document.querySelector("#reset-learning")!.addEventListener("click", () => void resetLearning());
   document.querySelectorAll<HTMLButtonElement>("[data-load-game]").forEach(button => button.addEventListener("click", () => loadArchivedGame(button.dataset.loadGame!)));
 }
 
@@ -268,6 +285,37 @@ async function analyse() {
   busy=false;
   const target=document.querySelector("#analysis");
   if (target) target.textContent=lastAnalysis;
+}
+
+async function recordCalibration() {
+  const ratingInput=document.querySelector<HTMLInputElement>("#calibration-elo");
+  const resultInput=document.querySelector<HTMLSelectElement>("#calibration-result");
+  const rating=Number(ratingInput?.value);
+  if (!Number.isFinite(rating) || rating<500 || rating>3500) {
+    lastAnalysis="Enter a valid reference rating between 500 and 3500.";
+    render();
+    return;
+  }
+  const result=(resultInput?.value ?? "draw") as MatchResult;
+  memory=recordCalibrationGame(memory,{
+    id:crypto.randomUUID(),
+    playedAt:new Date().toISOString(),
+    opponentElo:rating,
+    result,
+    timeControl:timeControlName,
+    aiColor:humanSide==="w"?"b":"w"
+  });
+  await saveMemory(memory);
+  lastAnalysis="Rated match saved. The performance estimate is calculated separately for each time control.";
+  render();
+}
+
+async function resetLearning() {
+  if (!window.confirm("Reset the learned playing profile? Archived games and strength calibration records will be kept.")) return;
+  memory=resetLearningProfile(memory);
+  await saveMemory(memory);
+  lastAnalysis="Learned opponent tendencies and personality weights have been reset. Your archive and calibration records remain.";
+  render();
 }
 
 function exportPgn() {
