@@ -10,7 +10,7 @@ type Config = {
 };
 type Tick = {
   screenshot: string; viewport: { width: number; height: number };
-  domState?: { tabId?: number; origin?: string; source?: string; turn?: "w" | "b"; updatedAt?: number } | null;
+  domState?: { tabId?: number; origin?: string; source?: string; turn?: "w" | "b"; playerColor?: "w" | "b"; updatedAt?: number } | null;
 };
 const model = new Maia3Model();
 const tracker = new ExternalGameTracker();
@@ -61,8 +61,13 @@ async function processTick(tick: Tick): Promise<Record<string, unknown>> {
   busy = true;
   try {
     const dom = tick.domState;
-    const domTurn = dom?.tabId === config.tabId && dom.origin === config.origin && dom.source === "dom"
-      && typeof dom.updatedAt === "number" && Date.now() - dom.updatedAt < 2800 ? dom.turn ?? null : null;
+    const domFresh = dom?.tabId === config.tabId && dom.origin === config.origin && dom.source === "dom"
+      && typeof dom.updatedAt === "number" && Date.now() - dom.updatedAt < 2800;
+    const domTurn = domFresh ? dom?.turn ?? null : null;
+    const domPlayerColor = domFresh && (dom?.playerColor === "w" || dom?.playerColor === "b") ? dom.playerColor : null;
+    if (domPlayerColor && domPlayerColor !== config.side) {
+      return { status: "color-changed", message: "The website now identifies your player color as " + (domPlayerColor === "w" ? "White" : "Black") + ", which differs from the selected auto-play color. Auto-play stopped; confirm the correct color and restart." };
+    }
     const visual = await recognizeVisibleBoard(tick.screenshot, domTurn ?? currentTurn);
     if (!visual || !visual.plausible || !visual.reliable) {
       return { status: "unreadable", message: "The active board could not be read with sufficient confidence." };
@@ -92,7 +97,7 @@ async function processTick(tick: Tick): Promise<Record<string, unknown>> {
       historyUci: session.historyUci, initialFen: session.initialFen,
       historyComplete: session.historyComplete, historyMessage: session.message,
       boardRect, orientation: visual.orientation, confidence: visual.meanConfidence,
-      minConfidence: visual.minConfidence,
+      minConfidence: visual.minConfidence, playerColor: domPlayerColor ?? undefined,
       pieceCount: visual.placement.replace(/[^prnbqkPRNBQK]/g, "").length
     };
     if (observation.transition === "resync") {
