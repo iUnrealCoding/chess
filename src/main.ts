@@ -18,6 +18,7 @@ const maia = new Maia3Model();
 let game = new Chess();
 let selected: string | null = null;
 let busy = false;
+let gameGeneration = 0;
 let elo = 2100;
 let opponentElo = 1800;
 let maiaStatus = "Maia3 79M is not downloaded. Download it once to enable play.";
@@ -178,6 +179,7 @@ function render() {
 }
 
 function onSquare(square: string) {
+  tickClock();
   if (busy || (isPrivateGame && !gameStarted) || game.isGameOver() || flaggedSide || resignedSide || drawAgreed || game.turn()!==humanSide) return;
   if (gameStarted && clockRemaining(humanSide)<=0) { flaggedSide=humanSide; void finishGame(); render(); return; }
   if (selected) {
@@ -229,6 +231,8 @@ async function aiMove() {
   if (!isPrivateGame || !gameStarted || game.isGameOver() || flaggedSide || resignedSide || drawAgreed) return;
   if (!maia.isReady) { lastAnalysis="Maia3 79M is not loaded. Download the model before starting a game."; render(); return; }
   busy=true;
+  const generation=gameGeneration;
+  const positionAtStart=game.fen();
   const aiSide=game.turn();
   if (aiSide===humanSide) { busy=false; return; }
   clock.active=aiSide;
@@ -243,14 +247,17 @@ async function aiMove() {
     const opponentRemaining=clockRemaining(aiSide==="w"?"b":"w");
     const temperature=Math.max(.85,Math.min(1.3,styleTemperature*gameDayTemperature+(tiltMovesRemaining>0 ? 0.08 : 0)+(fatigue*.08)+(remainingBeforeThink<=30000 ? 0.15 : 0)+(opponentRemaining<=30000 ? 0.04 : 0)));
     const prediction=await maia.predict(historyUci,elo,opponentElo,temperature);
+    if(generation!==gameGeneration||game.fen()!==positionAtStart)return;
     const forcingCounterplay=game.moves({verbose:true}).some(move=>Boolean(move.captured)||move.san.includes("+")||Boolean(move.promotion));
     if(drawOfferPending){
       drawOfferPending=false;
+      if(generation!==gameGeneration||game.fen()!==positionAtStart)return;
       if(shouldAcceptDrawOffer(prediction.wdl)){
         drawAgreed=true;lastAnalysis="The AI accepts the draw offer based on its local position estimate.";await finishGame();return;
       }
       lastAnalysis="The AI declines the draw offer and continues the game.";
     }
+    if(generation!==gameGeneration||game.fen()!==positionAtStart)return;
     if(isClearlyResignable(prediction.wdl,forcingCounterplay,opponentRemaining)){
       resignedSide=aiSide;lastAnalysis="Maia3 assesses no practical counterplay and a near-certain loss. The AI resigns.";await finishGame();return;
     }
@@ -309,7 +316,8 @@ async function aiMove() {
       let verifiedChoice:typeof chosen|null=null;
       for(const candidate of shortlist){
         if(Date.now()>=deadline)break;
-        if(await verifyCandidateWithMaia(historyUci,candidate,thinkBudgetMs,deadline)){verifiedChoice=candidate;break;}
+        if(await verifyCandidateWithMaia(historyUci,candidate,thinkBudgetMs,deadline)){if(generation!==gameGeneration||game.fen()!==positionAtStart)return;verifiedChoice=candidate;break;}
+        if(generation!==gameGeneration||game.fen()!==positionAtStart)return;
       }
       // If every shortlisted move looks catastrophic, retain the highest Maia-policy
       // legal candidate rather than silently keeping a randomly sampled rejected move.
@@ -328,7 +336,7 @@ async function aiMove() {
       lastAnalysis="Maia3 79M selected "+uci+" at "+elo+" Lichess rating versus "+opponentElo+". Policy probability "+(chosen.probability*100).toFixed(1)+"%; W/D/L "+(prediction.wdl.win*100).toFixed(0)+"/"+(prediction.wdl.draw*100).toFixed(0)+"/"+(prediction.wdl.loss*100).toFixed(0)+". Compute budget "+thinkSeconds+"s; actual model work "+Math.round((Date.now()-decisionStarted)/1000)+"s. "+explanation;
       if(tiltMovesRemaining>0)tiltMovesRemaining=Math.max(0,tiltMovesRemaining-1);
     }else{lastAnalysis="Maia3 returned no legal move. Restart the private game and check the local model cache.";clock.active=null;}
-  }catch(error){lastAnalysis="Maia3 error: "+String(error);clock.active=null;}
+  }catch(error){if(generation===gameGeneration){lastAnalysis="Maia3 error: "+String(error)+". The game is paused safely; retry by starting a new game after checking the model.";clock.active=null;}}
   finally{busy=false;if(game.isGameOver())await finishGame();render();}
 }
 
@@ -349,7 +357,8 @@ async function downloadMaiaModel() {
   finally{maiaBusy=false;render();}
 }
 async function removeMaiaModel(){
-  if(maiaBusy||!window.confirm("Remove the locally cached Maia3 model? You will need to download the 156 MB file again before playing."))return;
+  if(maiaBusy||busy||(isPrivateGame&&gameStarted&&!archived&&!game.isGameOver())){lastAnalysis="Finish or abandon the current game before removing Maia3.";render();return;}
+  if(!window.confirm("Remove the locally cached Maia3 model? You will need to download the 156 MB file again before playing."))return;
   try{await maia.clearCachedModel();maiaStatus="Local model removed. No network request was made.";maiaProgress=0;}
   catch(error){maiaStatus="Could not remove local model: "+String(error);}
   render();
@@ -384,7 +393,7 @@ async function finishGame() {
       memory=recordOpeningChoice(memory,{prefix,move:uci,opening:opening.name,score:aiScore});
     }
   }
-  memory.profile=learnFromGame(memory.profile,observations);
+  if(result!=="*") memory.profile=learnFromGame(memory.profile,observations);
   memory=archiveGame(memory,{
     id:crypto.randomUUID(),
     playedAt:new Date().toISOString(),
@@ -404,6 +413,8 @@ async function finishGame() {
 }
 
 function newGame() {
+  if(busy){lastAnalysis="Wait for the current AI or analysis operation to finish before starting another game.";render();return;}
+  gameGeneration++;
   tiltMovesRemaining=0;lastAiEvalCp=null;lastAiOpeningChoice=null;thinkTimesMs=[];gameDayTemperature=.96+Math.random()*.1;
   if (!maia.isReady) { lastAnalysis="Download Maia3 79M first. The model is required for local AI play."; render(); return; }
   if (isPrivateGame && game.history().length && !archived) void finishGame();
@@ -443,6 +454,7 @@ function offerDraw() {
 
 function undo() {
   if (busy || archived || !game.history().length) return;
+  gameGeneration++;
   const plies=game.history().length;
   game.undo();
   if (plies>=2) game.undo();
@@ -459,6 +471,7 @@ function undo() {
 
 async function analyse() {
   if (busy) return;
+  if(isPrivateGame&&gameStarted&&!archived&&!game.isGameOver()){lastAnalysis="Stockfish analysis is available after the game ends so it cannot pause a live clock.";render();return;}
   busy=true;
   const note=document.querySelector("#analysis");
   if (!note) { busy=false; return; }
@@ -525,6 +538,8 @@ function downloadFile(name: string, content: string, type: string) {
   URL.revokeObjectURL(url);
 }
 async function importPgn(event: Event) {
+  if(busy){lastAnalysis="Wait for the current operation before importing a PGN.";render();return;}
+  gameGeneration++;
   const file=(event.target as HTMLInputElement).files?.[0];
   if (!file) return;
   try {
@@ -541,6 +556,8 @@ async function importPgn(event: Event) {
   } catch (error) { lastAnalysis=`Could not import PGN: ${String(error)}`; render(); }
 }
 function loadArchivedGame(id: string) {
+  if(busy){lastAnalysis="Wait for the current operation before loading an archived game.";render();return;}
+  gameGeneration++;
   const archivedGame=memory.games.find(item=>item.id===id);
   if (!archivedGame) return;
   try {
