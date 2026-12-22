@@ -60,7 +60,6 @@ function render() {
   const legal = selected ? game.moves({ square: selected as never, verbose: true }) : [];
   const targets = new Set(legal.map(move => move.to));
   const result = currentResult();
-  const finished = result !== "*";
   const recentGames = [...memory.games].reverse().slice(0,5);
   app.innerHTML = `
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
@@ -117,6 +116,7 @@ function onSquare(square: string) {
         clock.active = "b";
         selected=null;
         render();
+        if (game.isGameOver()) { void finishGame(); render(); return; }
         void aiMove();
         return;
       } catch {}
@@ -137,6 +137,7 @@ async function aiMove() {
     const moveNumber = Number(game.fen().split(" ")[5] ?? "1");
     const budget = chooseThinkBudget(game.fen(), clock, "b", moveNumber);
     const lines = await engine.analyse(game.fen(), budget, 5);
+    if (flaggedSide) return;
     const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), game.history());
     if (uci) {
       game.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] });
@@ -162,20 +163,24 @@ async function finishGame() {
   archived=true;
   clock.active=null;
   const result=currentResult();
-  const opening=identifyOpening(game.pgn());
+  game.header("Result",result);
+  const pgn=game.pgn();
+  const opening=identifyOpening(pgn);
   const verbose=game.history({ verbose:true });
   const userMoves=verbose.filter(move=>move.color==="w");
   const observations={
     userCaptures:userMoves.filter(move=>Boolean(move.captured)).length,
     userChecks:userMoves.filter(move=>move.san.includes("+")||move.san.includes("#")).length,
     userEarlyQueenMoves:userMoves.filter((move,index)=>move.piece==="q"&&index<5).length,
-    userCastles:userMoves.filter(move=>move.flags.includes("k")||move.flags.includes("q")).length
+    userCastles:userMoves.filter(move=>move.flags.includes("k")||move.flags.includes("q")).length,
+    aiStyle:style,
+    aiResult:result==="0-1"?1:result==="1-0"?0:0.5
   };
   memory.profile=learnFromGame(memory.profile,observations);
   memory=archiveGame(memory,{
     id:crypto.randomUUID(),
     playedAt:new Date().toISOString(),
-    pgn:game.pgn(),
+    pgn,
     result,
     opponentElo:elo,
     style,
