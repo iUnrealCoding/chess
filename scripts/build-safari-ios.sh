@@ -21,14 +21,15 @@ if [[ -z "$PROJECT" ]]; then echo "Safari packager did not create an Xcode proje
 SCHEME="$(xcodebuild -list -json -project "$PROJECT" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const p=JSON.parse(s).project;const a=p.schemes??[];const x=a.find(v=>!v.toLowerCase().includes("extension"))??a[0];if(!x)process.exit(2);process.stdout.write(x);});')"
 echo "Building scheme: $SCHEME"
 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
-  -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+  -destination "generic/platform=iOS" -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
   IPHONEOS_DEPLOYMENT_TARGET=15.4 build
 
 APP="$(find "$DERIVED/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -print -quit)"
 if [[ -z "$APP" ]]; then echo "Xcode did not produce an iOS app bundle." >&2; exit 1; fi
 APPEX="$(find "$APP/PlugIns" -maxdepth 1 -name '*.appex' -print -quit 2>/dev/null || true)"
 if [[ -z "$APPEX" ]]; then echo "Built iOS app does not contain an embedded Safari extension." >&2; exit 1; fi
-if [[ -e "$APP/_CodeSignature" ]]; then echo "Expected an unsigned app, but a code signature exists." >&2; exit 1; fi
+if find "$APP" -name _CodeSignature -type d -print -quit | grep -q .; then echo "Expected an unsigned app, but a code signature exists." >&2; exit 1; fi
+if [[ -e "$APP/embedded.mobileprovision" ]]; then echo "Expected no provisioning profile in the unsigned IPA." >&2; exit 1; fi
 
 mkdir -p "$OUTPUT/Payload"
 ditto "$APP" "$OUTPUT/Payload/$(basename "$APP")"
