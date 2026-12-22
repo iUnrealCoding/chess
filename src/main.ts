@@ -145,10 +145,13 @@ function render() {
     await engine.configure(elo);
     void saveSettings(settingsSnapshot());
   });
-  document.querySelector<HTMLInputElement>("#opponent-elo")!.addEventListener("change", event => { const input=event.target as HTMLInputElement; const value=Number(input.value); opponentElo=Number.isFinite(value)?Math.max(600,Math.min(2800,Math.round(value))):1800; input.value=String(opponentElo); void saveSettings(settingsSnapshot()); });\n  document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; void saveSettings(settingsSnapshot()); });
+  document.querySelector<HTMLInputElement>("#opponent-elo")!.addEventListener("change", event => { const input=event.target as HTMLInputElement; const value=Number(input.value); opponentElo=Number.isFinite(value)?Math.max(600,Math.min(2800,Math.round(value))):1800; input.value=String(opponentElo); void saveSettings(settingsSnapshot()); });
+  document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; void saveSettings(settingsSnapshot()); });
   document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy || (isPrivateGame && gameStarted && game.history().length>0)) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; game.header("White",humanSide==="w"?"You":"Humanized Chess AI"); game.header("Black",humanSide==="b"?"You":"Humanized Chess AI"); clock.active=gameStarted?game.turn():null; lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (gameStarted && isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
   document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { if (isPrivateGame && gameStarted && game.history().length>0) { (event.target as HTMLSelectElement).value=timeControlName; return; } timeControlName=(event.target as HTMLSelectElement).value; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=gameStarted?game.turn():null; lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); });
-  document.querySelector("#maia-download")!.addEventListener("click", () => void downloadMaiaModel());\n  document.querySelector("#maia-remove")?.addEventListener("click", () => void removeMaiaModel());\n  document.querySelector("#new-game")!.addEventListener("click", newGame);
+  document.querySelector("#maia-download")!.addEventListener("click", () => void downloadMaiaModel());
+  document.querySelector("#maia-remove")?.addEventListener("click", () => void removeMaiaModel());
+  document.querySelector("#new-game")!.addEventListener("click", newGame);
   document.querySelector("#undo")!.addEventListener("click", undo);
   document.querySelector("#analyse")!.addEventListener("click", analyse);
   document.querySelector("#export-pgn")!.addEventListener("click", exportPgn);
