@@ -1,0 +1,170 @@
+(() => {
+  const KEY = "humanizedChessDetectedBoard";
+  const VERSION = 1;
+  if (window.top !== window || window.__humanizedChessBoardReader) return;
+  window.__humanizedChessBoardReader = true;
+
+  const files = "abcdefgh";
+  const pieceFromText = value => {
+    const s = String(value || "").toLowerCase();
+    const color = /\b(black|dark|b[prnbqk])\b/.test(s) || /(^|[\s_-])b[pnbrqk]($|[\s_-])/.test(s) ? "b" :
+      /\b(white|light|w[prnbqk])\b/.test(s) || /(^|[\s_-])w[pnbrqk]($|[\s_-])/.test(s) ? "w" : "";
+    const match = s.match(/(?:^|[\s_-])([wb])([prnbqk])(?:$|[\s_-])/);
+    let type = match?.[2] || "";
+    if (!type) {
+      const names = [["queen","q"],["rook","r"],["bishop","b"],["knight","n"],["king","k"],["pawn","p"]];
+      type = names.find(([name]) => s.includes(name))?.[1] || "";
+    }
+    return color && type ? (color === "w" ? type.toUpperCase() : type) : "";
+  };
+  const squareFromText = value => {
+    const s = String(value || "");
+    const m = s.match(/(?:^|[\s_-])(?:square-)?([a-h][1-8])(?:$|[\s_-])/i);
+    if (m) return m[1].toLowerCase();
+    const n = s.match(/square-([1-8])([1-8])/i);
+    if (n) return files[Number(n[2]) - 1] + n[1];
+    return "";
+  };
+  const styleSquare = el => {
+    const transform = getComputedStyle(el).transform;
+    const m = transform.match(/matrix(?:3d)?\(([^)]+)\)/);
+    if (!m) return "";
+    const values = m[1].split(",").map(Number);
+    const x = m[1].startsWith("3d") ? values[12] : values[4];
+    const y = m[1].startsWith("3d") ? values[13] : values[5];
+    const parent = el.parentElement?.getBoundingClientRect();
+    if (!parent?.width || !parent?.height) return "";
+    const col = Math.round(x / parent.width * 100 / 12.5);
+    const row = Math.round(y / parent.height * 100 / 12.5);
+    if (col < 0 || col > 7 || row < 0 || row > 7) return "";
+    return files[col] + String(8 - row);
+  };
+  const squareOf = el => {
+    for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
+      const found = squareFromText(node.getAttribute?.("data-square")) ||
+        squareFromText(node.getAttribute?.("data-coord")) ||
+        squareFromText(node.getAttribute?.("aria-label")) ||
+        squareFromText(node.className?.baseVal || node.className || "");
+      if (found) return found;
+    }
+    return styleSquare(el);
+  };
+  const boardCandidates = () => {
+    const selectors = [
+      "wc-chess-board", ".cg-board", "[class*='chessboard']", "[class*='chess-board']",
+      "[data-board]", "[aria-label*='chessboard' i]", "[aria-label*='chess board' i]"
+    ];
+    const found = new Set();
+    for (const selector of selectors) document.querySelectorAll(selector).forEach(el => found.add(el));
+    for (const el of document.querySelectorAll("[data-square], [class*='square-']")) {
+      let parent = el.parentElement;
+      for (let i = 0; parent && i < 4; i++, parent = parent.parentElement) {
+        if (parent.querySelectorAll("[data-square], [class*='square-'], piece").length >= 12) found.add(parent);
+      }
+    }
+    return [...found].filter(el => {
+      const r = el.getBoundingClientRect();
+      return r.width >= 160 && r.height >= 160 && Math.abs(r.width / r.height - 1) < .35;
+    }).sort((a,b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width);
+  };
+  const readBoard = root => {
+    const map = new Map();
+    const nodes = root.querySelectorAll("piece, .piece, [data-piece], [data-square], [class*='square-']");
+    for (const el of nodes) {
+      const piece = pieceFromText([
+        el.getAttribute("data-piece"), el.getAttribute("aria-label"), el.getAttribute("title"),
+        el.className?.baseVal || el.className || "", el.textContent
+      ].join(" "));
+      if (!piece) continue;
+      const square = squareOf(el);
+      if (square) map.set(square, piece);
+    }
+    if (map.size < 2) {
+      for (const el of root.querySelectorAll("piece")) {
+        const piece = pieceFromText(el.className?.baseVal || el.className || "");
+        const square = squareOf(el);
+        if (piece && square) map.set(square, piece);
+      }
+    }
+    if (map.size < 2) return null;
+    const board = Array(64).fill("");
+    for (const [square,piece] of map) {
+      const file = files.indexOf(square[0]), rank = Number(square[1]);
+      if (file >= 0 && rank >= 1 && rank <= 8) board[(8-rank)*8+file] = piece;
+    }
+    const kings = board.filter(p => p === "K").length === 1 && board.filter(p => p === "k").length === 1;
+    if (!kings) return null;
+    return {board, pieceCount:map.size};
+  };
+  const readTurn = () => {
+    const selectors = [
+      "[data-turn]", "[data-side-to-move]", "[aria-label*='to move' i]",
+      "[class*='clock-player-turn']", "[class*='player-turn']", "[class*='turn-indicator']"
+    ];
+    for (const el of document.querySelectorAll(selectors.join(","))) {
+      const value = [
+        el.getAttribute("data-turn"), el.getAttribute("data-side-to-move"),
+        el.getAttribute("aria-label"), el.className?.baseVal || el.className || "", el.textContent
+      ].join(" ").toLowerCase();
+      if (/\b(white|w)\b/.test(value) && /turn|move|active|current|to move/.test(value)) return "w";
+      if (/\b(black|b)\b/.test(value) && /turn|move|active|current|to move/.test(value)) return "b";
+      if (el.getAttribute("data-turn") === "w" || el.getAttribute("data-turn") === "b") return el.getAttribute("data-turn");
+    }
+    const body = (document.body?.className || "").toLowerCase();
+    if (/\bwhite-to-move\b|\bturn-white\b/.test(body)) return "w";
+    if (/\bblack-to-move\b|\bturn-black\b/.test(body)) return "b";
+    return "";
+  };
+  const toFen = (board, turn) => {
+    const ranks = [];
+    for (let rank=0; rank<8; rank++) {
+      let row="", empty=0;
+      for (let file=0; file<8; file++) {
+        const p=board[rank*8+file];
+        if (!p) empty++;
+        else { if(empty){row+=empty;empty=0;} row+=p; }
+      }
+      if(empty)row+=empty;
+      ranks.push(row);
+    }
+    const at = sq => board[(8-Number(sq[1]))*8+files.indexOf(sq[0])];
+    let castling="";
+    if(at("e1")==="K"&&at("h1")==="R")castling+="K";
+    if(at("e1")==="K"&&at("a1")==="R")castling+="Q";
+    if(at("e8")==="k"&&at("h8")==="r")castling+="k";
+    if(at("e8")==="k"&&at("a8")==="r")castling+="q";
+    return ranks.join("/")+" "+turn+" "+(castling||"-")+" - 0 1";
+  };
+  let lastSignature="", lastSaved=0, timer=0, observer=null;
+  const scan = () => {
+    const candidates=boardCandidates();
+    let result=null, root=null;
+    for(const candidate of candidates) {
+      const value=readBoard(candidate);
+      if(value){result=value;root=candidate;break;}
+    }
+    if(!result) return;
+    const turn=readTurn();
+    if(!turn) {
+      const error={version:VERSION,origin:location.origin,url:location.href.slice(0,500),status:"needs-turn",message:"Chessboard found, but the website's side-to-move indicator could not be identified.",updatedAt:Date.now()};
+      const signature="needs-turn:"+result.board.join("");
+      if(signature!==lastSignature){lastSignature=signature;void chrome.storage.local.set({[KEY]:error});}
+      return;
+    }
+    const fen=toFen(result.board,turn);
+    const signature=fen;
+    if(signature===lastSignature && Date.now()-lastSaved<5000)return;
+    lastSignature=signature;lastSaved=Date.now();
+    const rect=root.getBoundingClientRect();
+    const state={version:VERSION,origin:location.origin,url:location.href.slice(0,500),fen,turn,pieceCount:result.pieceCount,status:"live",updatedAt:Date.now(),boardRect:{x:Math.round(rect.x),y:Math.round(rect.y),width:Math.round(rect.width),height:Math.round(rect.height)}};
+    void chrome.storage.local.set({[KEY]:state});
+  };
+  const start = () => {
+    scan();
+    if(observer)observer.disconnect();
+    observer=new MutationObserver(()=>{if(!timer){timer=setTimeout(()=>{timer=0;scan();},180);}});
+    observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:false,attributeFilter:["class","style","data-square","data-piece","data-turn","aria-label"]});
+    setInterval(scan,1000);
+  };
+  start();
+})();
