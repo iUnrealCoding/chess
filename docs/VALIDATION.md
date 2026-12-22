@@ -36,7 +36,7 @@ For every time control and strength setting:
 
 ## Browser verification
 
-- Chrome and Edge unpacked installation.
+- Google Chrome 114+ unpacked installation on desktop.
 - Side panel opens from the extension action.
 - Fresh install and storage migration.
 - Board input, promotion, undo, new game and flag fall.
@@ -52,3 +52,19 @@ For every time control and strength setting:
 - Complete CI successfully.
 - Test on at least two Chromium versions.
 - Do not publish a Web Store release until packaging, privacy disclosures and licensing are reviewed.
+
+
+## Chrome manual smoke-test record
+
+The automated CI build cannot prove that the ONNX checkpoint executes correctly on a user's hardware. Before calling the extension ready for everyday use, record the following on the target Chrome installation:
+
+1. Install the generated `dist` folder from `chrome://extensions` with Developer mode enabled.
+2. Open the side panel and confirm the model status is visible without downloading anything.
+3. Confirm that no model transfer starts until the user presses the download button and accepts the confirmation dialog.
+4. Load the pinned model and record Chrome version, OS, device class, whether WebGPU or WASM was selected, load time and any console errors.
+5. Play a short game as both White and Black. Confirm every AI move is legal, both clocks decrement on the correct turn, increments are applied once, and flag fall ends the game.
+6. Confirm PGN import/export, archive restore, local memory reset/export and explicit Stockfish analysis.
+7. Inspect DevTools Network during a game after model loading. Normal gameplay must make no remote requests.
+8. Close and reopen Chrome; verify settings and the model cache persist.
+
+Do not treat CI green status as a substitute for this browser/model smoke test. No browser runtime test is claimed until this record exists.
