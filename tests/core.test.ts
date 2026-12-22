@@ -36,6 +36,15 @@ describe("humanized chess foundations", () => {
     expect(scorePlanMove(fen,"g1f3",plans)).toBeGreaterThan(scorePlanMove(fen,"a2a4",plans));
   });
 
+  it("does not mistake blocked starting pawns for passed pawns", () => {
+    expect(identifyStrategicPlans(new Chess().fen()).some(plan=>plan.kind==="passed-pawn")).toBe(false);
+  });
+
+  it("recognizes a genuinely unopposed passed pawn", () => {
+    const plans=identifyStrategicPlans("4k3/8/8/8/8/8/P7/4K3 w - - 0 1");
+    expect(plans.some(plan=>plan.kind==="passed-pawn"&&plan.target==="a2")).toBe(true);
+  });
+
   it("starts with a coherent universal adaptive identity", () => {
     expect(derivePersonality(emptyProfile(),"adaptive").style).toBe("universal");
   });
