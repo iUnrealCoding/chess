@@ -286,6 +286,7 @@ async function detectCurrentBoard():Promise<void>{
     const tab=await activeGameTab();
     if(tab.windowId===undefined||!tab.id)throw new Error("No active browser tab was found.");
     await chrome.scripting.executeScript({target:{tabId:tab.id},files:["board-reader.js"]});
+    await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_TAB_ID",tabId:tab.id});
     const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"png"});
     const stored=await chrome.storage.local.get("humanizedChessDetectedBoard");
     const domState=stored.humanizedChessDetectedBoard as DetectedBoardState|null;
