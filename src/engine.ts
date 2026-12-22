@@ -79,7 +79,7 @@ export class ChessEngine {
     });
   }
 
-  async configure(_elo: number): Promise<void> {
+  async configure(): Promise<void> {
     await this.uciReady;
     if (this.failure) throw this.failure;
     if (this.disposed) throw new Error("Chess engine has been disposed.");

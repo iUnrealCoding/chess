@@ -144,7 +144,6 @@ function render() {
   document.querySelector<HTMLInputElement>("#elo")!.addEventListener("input", async event => {
     elo = Number((event.target as HTMLInputElement).value);
     document.querySelector("#elo-value")!.textContent = String(elo);
-    await engine.configure(elo);
     void saveSettings(settingsSnapshot());
   });
   document.querySelector<HTMLInputElement>("#opponent-elo")!.addEventListener("change", event => { const input=event.target as HTMLInputElement; const value=Number(input.value); opponentElo=Number.isFinite(value)?Math.max(600,Math.min(2800,Math.round(value))):1800; input.value=String(opponentElo); void saveSettings(settingsSnapshot()); });
@@ -363,7 +362,7 @@ async function analyse() {
   clock.active=null;
   note.textContent="Analysing position…";
   try {
-    await engine.configure(elo);
+    await engine.configure();
     const analysisSide=game.turn();
     const lines=await engine.analyse(game.fen(), 8_000, 5);
     evalScoreCp=lines[0]?(analysisSide==="w"?lines[0].score:-lines[0].score):null;
