@@ -357,7 +357,7 @@ async function detectCurrentBoard():Promise<void>{
     await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_VISUAL_BOARD_RECT",rect,orientation:visual.orientation});
     lastAnalysis="Live board read · "+(visual.meanConfidence*100).toFixed(0)+"% visual confidence · "+(chosenTurn==="w"?"White":"Black")+" to move · "+session.historyUci.length+" tracked moves. "+session.message;
     if(observation.transition==="resync")lastAnalysis+=" Auto-play paused until the position/turn is confirmed.";
-  }catch(error){lastAnalysis="Could not read the visible board: "+String(error);render();return;}
+  }catch(error){lastAnalysis="Could not read the visible board: "+String(error);if(autoPlayEnabled)stopExternalAutoPlay("live board detection failed. "+String(error));render();return;}
   render();
 }
 
