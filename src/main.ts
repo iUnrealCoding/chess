@@ -6,7 +6,7 @@ import { archiveGame, emptyMemory, loadMemory, loadSettings, recordCalibrationGa
 import { derivePersonality, learnFromGame } from "./personality";
 import { identifyOpening } from "./openings";
 import { identifyStrategicPlans, scorePlanMove } from "./plans";
-import { isClearlyResignable } from "./behavioral";
+import { isClearlyResignable, shouldAcceptDrawOffer } from "./behavioral";
 import { estimateStrength, type MatchResult } from "./calibration";
 import { Maia3Model, buildThinkTimeDistribution, sampleMaiaCandidate, sampleThinkSeconds, wdlToCentipawns, normalizedPolicyEntropy } from "./maia3";
 import { FREE_ONLY_RULES } from "./free-only";
@@ -246,7 +246,7 @@ async function aiMove() {
     const forcingCounterplay=game.moves({verbose:true}).some(move=>Boolean(move.captured)||move.san.includes("+")||Boolean(move.promotion));
     if(drawOfferPending){
       drawOfferPending=false;
-      if(prediction.wdl.draw>=.58&&Math.abs(prediction.wdl.win-prediction.wdl.loss)<.20){
+      if(shouldAcceptDrawOffer(prediction.wdl)){
         drawAgreed=true;lastAnalysis="The AI accepts the draw offer based on its local position estimate.";await finishGame();return;
       }
       lastAnalysis="The AI declines the draw offer and continues the game.";
