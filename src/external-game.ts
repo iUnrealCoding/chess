@@ -42,7 +42,7 @@ export class ExternalGameTracker {
     const next = new Chess(fen);
     const currentPlacement = placement(fen);
     const previous = this.get(tabId, origin);
-    if (!previous || currentPlacement === placement(new Chess().fen()) && next.turn() === "w") {
+    if (!previous) {
       const session: ExternalGameSession = {
         tabId, origin, initialFen: fen, currentFen: fen, historyUci: [],
         lastPlacement: currentPlacement, updatedAt: Date.now(),
