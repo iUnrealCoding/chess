@@ -133,6 +133,27 @@
     if (/\bblack-to-move\b|\bturn-black\b/.test(body)) return "b";
     return "";
   };
+  const readPlayerColor = () => {
+    const values = [];
+    const selectors = "[data-player-color], [data-user-color], [data-my-color], [data-playing-as]";
+    for (const el of document.querySelectorAll(selectors)) {
+      for (const key of ["data-player-color", "data-user-color", "data-my-color", "data-playing-as"]) {
+        const value = el.getAttribute(key);
+        if (value) values.push(value);
+      }
+    }
+    const body = document.body;
+    if (body) values.push(body.getAttribute("data-player-color") || "", body.getAttribute("data-user-color") || "",
+      body.getAttribute("data-playing-as") || "", body.className || "");
+    const normalize = value => {
+      const text = String(value || "").trim().toLowerCase();
+      if (/^(w|white)$/.test(text) || /(?:playing-as|player-color|user-color)-white/.test(text)) return "w";
+      if (/^(b|black)$/.test(text) || /(?:playing-as|player-color|user-color)-black/.test(text)) return "b";
+      return "";
+    };
+    const found = [...new Set(values.map(normalize).filter(Boolean))];
+    return found.length === 1 ? found[0] : "";
+  };
   const toFen = (board, turn) => {
     const ranks = [];
     for (let rank=0; rank<8; rank++) {
@@ -175,7 +196,7 @@
     if(signature!==lastSignature)clearSuggestion();
     lastSignature=signature;lastSaved=Date.now();
     const rect=root.getBoundingClientRect();
-    const state={version:VERSION,tabId:activeTabId,source:"dom",origin:location.origin,url:location.href.slice(0,500),fen,turn,pieceCount:result.pieceCount,status:"live",updatedAt:Date.now(),boardRect:{x:Math.round(rect.x),y:Math.round(rect.y),width:Math.round(rect.width),height:Math.round(rect.height)}};
+    const state={version:VERSION,tabId:activeTabId,source:"dom",origin:location.origin,url:location.href.slice(0,500),fen,turn,playerColor:readPlayerColor()||undefined,pieceCount:result.pieceCount,status:"live",updatedAt:Date.now(),boardRect:{x:Math.round(rect.x),y:Math.round(rect.y),width:Math.round(rect.width),height:Math.round(rect.height)}};
     void chrome.storage.local.set({[KEY]:state});
   };
   let suggestionLayer=null;
