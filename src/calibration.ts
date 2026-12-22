@@ -6,7 +6,8 @@
  * with known ratings. Use fixed time controls and separate color-balanced batches.
  */
 export type MatchResult = "win" | "draw" | "loss";
-export type RatedGame = { opponentElo: number; result: MatchResult };
+export type RatedGame = { opponentElo: number; result: MatchResult; timeControl?: string; aiColor?: "w" | "b" };
+export type CalibrationRecord = RatedGame & { id: string; playedAt: string };
 
 export type StrengthEstimate = {
   games: number;
@@ -18,7 +19,7 @@ export type StrengthEstimate = {
   reliable: boolean;
 };
 
-const MIN_GAMES_FOR_SIGNAL = 20;
+const MIN_GAMES_FOR_SIGNAL = 100;
 
 /** Approximate Elo performance difference from a score percentage. */
 export function performanceDifference(scoreRate: number): number {
