@@ -24,6 +24,7 @@ let opponentElo = 1800;
 let maiaStatus = "Maia3 79M is not downloaded. Download it once to enable play.";
 let maiaProgress = 0;
 let maiaBusy = false;
+let modelDownloadController:AbortController|null=null;
 let thinkTimesMs: number[] = [];
 let gameDayTemperature = 1;
 let tiltMovesRemaining = 0;
@@ -124,7 +125,7 @@ function render() {
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
     <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
     <section class="clocks"><div class="clock-card ${clock.active===humanSide?"active":""}"><small>YOU · ${humanSide==="w"?"WHITE":"BLACK"}</small><strong id="white-clock">${formatTime(humanSide==="w"?clock.whiteMs:clock.blackMs)}</strong></div><div class="clock-card ${clock.active!==humanSide && clock.active!==null?"active":""}"><small>AI · ${humanSide==="w"?"BLACK":"WHITE"}</small><strong id="black-clock">${formatTime(humanSide==="w"?clock.blackMs:clock.whiteMs)}</strong></div></section>
-    <section class="panel maia-panel"><div class="panel-title">Primary move model · Maia3 79M</div><div id="maia-status" class="analysis">${escapeHtml(maiaStatus)}</div><div class="model-progress"><div id="maia-progress" style="width:${maiaProgress}%"></div></div><div class="actions"><button id="maia-download" class="primary" ${maiaBusy||maia.isReady?"disabled":""}>${maia.isReady?"Maia3 loaded locally":maiaBusy?"Preparing Maia3…":"Download Maia3 79M · 156 MB"}</button><button id="maia-remove" ${maiaBusy?"disabled":""}>Remove cached model</button></div><div class="muted">Free-only lock: ${FREE_ONLY_RULES.enabled?"ACTIVE":"BLOCKED"}. No paid inference, API keys, subscriptions, trials or hosted compute. The only network action is this optional public model download. It uses about 156 MB of data; your internet provider may charge for data usage.</div></section>\n    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
+    <section class="panel maia-panel"><div class="panel-title">Primary move model · Maia3 79M</div><div id="maia-status" class="analysis">${escapeHtml(maiaStatus)}</div><div class="model-progress"><div id="maia-progress" style="width:${maiaProgress}%"></div></div><div class="actions"><button id="maia-download" class="primary" ${maiaBusy||maia.isReady?"disabled":""}>${maia.isReady?"Maia3 loaded locally":maiaBusy?"Preparing Maia3…":"Download Maia3 79M · 156 MB"}</button><button id="maia-remove" ${maiaBusy?"disabled":""}>Remove cached model</button>${maiaBusy?'<button id="maia-cancel">Cancel download</button>':""}</div><div class="muted">Free-only lock: ${FREE_ONLY_RULES.enabled?"ACTIVE":"BLOCKED"}. No paid inference, API keys, subscriptions, trials or hosted compute. The only network action is this optional public model download. It uses about 156 MB of data; your internet provider may charge for data usage.</div></section>\n    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
     <section class="board" aria-label="Chessboard">${renderBoard()}</section>
     <section class="controls">
       <label>AI rating · Lichess <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>\n      <label>Opponent rating · Lichess <input id="opponent-elo" type="number" min="600" max="2800" step="25" value="${opponentElo}"></label>
@@ -163,6 +164,7 @@ function render() {
   document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy || (isPrivateGame && gameStarted && game.history().length>0)) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; game.header("White",humanSide==="w"?"You":"Humanized Chess AI"); game.header("Black",humanSide==="b"?"You":"Humanized Chess AI"); clock.active=gameStarted?game.turn():null; lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (gameStarted && isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
   document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { if (isPrivateGame && gameStarted && game.history().length>0) { (event.target as HTMLSelectElement).value=timeControlName; return; } timeControlName=(event.target as HTMLSelectElement).value; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=gameStarted?game.turn():null; lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); });
   document.querySelector("#maia-download")!.addEventListener("click", () => void downloadMaiaModel());
+  document.querySelector("#maia-cancel")?.addEventListener("click", cancelMaiaDownload);
   document.querySelector("#maia-remove")?.addEventListener("click", () => void removeMaiaModel());
   document.querySelector("#new-game")!.addEventListener("click", newGame);
   document.querySelector("#undo")!.addEventListener("click", undo);
@@ -359,17 +361,21 @@ async function downloadMaiaModel() {
   if(maiaBusy||maia.isReady)return;
   const confirmed=window.confirm("Download Maia3 79M (156 MB) from its public, ungated model repository? No paid API, inference provider, cloud compute, subscription or trial is used. Your ISP or mobile provider may charge for data usage. Continue?");
   if(!confirmed)return;
-  maiaBusy=true;maiaProgress=0;maiaStatus="Checking free local storage and the allowlisted public model source…";render();
+  maiaBusy=true;maiaProgress=0;modelDownloadController=new AbortController();maiaStatus="Checking free local storage and the allowlisted public model source…";render();
   try{
     await maia.downloadAndLoad((received,total)=>{
       maiaProgress=Math.min(100,Math.round(received/total*100));
       maiaStatus="Downloading Maia3 locally: "+(received/1000000).toFixed(0)+" / "+(total/1000000).toFixed(0)+" MB.";
       const status=document.querySelector("#maia-status");if(status)status.textContent=maiaStatus;
       const progress=document.querySelector<HTMLElement>("#maia-progress");if(progress)progress.style.width=maiaProgress+"%";
-    });
+    },modelDownloadController.signal);
     maiaProgress=100;maiaStatus="Maia3 79M loaded. Inference now runs locally.";
-  }catch(error){maiaStatus="Model setup stopped safely: "+String(error);}
-  finally{maiaBusy=false;render();}
+  }catch(error){maiaStatus=error instanceof DOMException&&error.name==="AbortError"?"Model download cancelled. No partial model was cached.":"Model setup stopped safely: "+String(error);}
+  finally{modelDownloadController=null;maiaBusy=false;render();}
+}
+function cancelMaiaDownload(){
+  if(!maiaBusy||!modelDownloadController)return;
+  maiaStatus="Cancelling model download…";modelDownloadController.abort();render();
 }
 async function removeMaiaModel(){
   if(maiaBusy||busy||(isPrivateGame&&gameStarted&&!archived&&!game.isGameOver())){lastAnalysis="Finish or abandon the current game before removing Maia3.";render();return;}
