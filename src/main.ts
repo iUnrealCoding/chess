@@ -48,10 +48,11 @@ let lastClockTick = Date.now();
 let lastAnalysis = "Maia3 79M is the primary move model. Download its weights to begin.";
 let evalScoreCp: number | null = null;
 let evalMate: number | null = null;
-let onlineSiteState: {origin:string;pgn:string;fen:string;roomCode:string;turn:string;roomStatus:string;sequence:number;capturedAt:number} | null = null;
-let onlineAnalysisBusy = false;
-void chrome.storage.local.get("humanizedChessSiteState").then(data=>{onlineSiteState=data.humanizedChessSiteState??null;render();}).catch(()=>undefined);
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.humanizedChessSiteState){onlineSiteState=changes.humanizedChessSiteState.newValue??null;render();}});
+ type DetectedBoardState={version:number;origin:string;url:string;fen:string;turn:"w"|"b";pieceCount:number;status:string;updatedAt:number;message?:string};
+let detectedBoardState:DetectedBoardState|null=null;
+let boardAnalysisBusy=false;
+void chrome.storage.local.get("humanizedChessDetectedBoard").then(data=>{detectedBoardState=data.humanizedChessDetectedBoard??null;render();}).catch(()=>undefined);
+chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.humanizedChessDetectedBoard){detectedBoardState=changes.humanizedChessDetectedBoard.newValue??null;render();}});
 
 const ACTIVE_SESSION_KEY="humanizedChess.activeGame.v1";
 type ActiveSession={
@@ -193,7 +194,7 @@ function render() {
   const calibrationBlack=calibrationMatches.length-calibrationWhite;
   app.innerHTML = `
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
-    <section class="panel"><div class="panel-title">Online chess site</div><div class="muted">Add a site origin in extension settings. On approved sites, the extension continuously receives sequenced board updates, including moves made by either player. Maia3 suggestions use the latest received position and are never submitted automatically.</div><div class="actions"><button id="manage-sites" class="primary">Manage allowed sites</button></div><div id="online-site-status" class="analysis">${onlineSiteState?escapeHtml(onlineSiteState.origin)+(onlineSiteState.roomCode?" · Room "+escapeHtml(onlineSiteState.roomCode):"")+" · "+(onlineSiteState.roomStatus==="active"?"Live game":"Waiting for opponent")+" · "+(onlineSiteState.turn==="w"?"White to move":"Black to move")+" · update #"+onlineSiteState.sequence+" · "+Math.max(0,Math.floor((Date.now()-onlineSiteState.capturedAt)/1000))+"s ago":"No live board feed yet. Open an allowed site and join a room."}</div><div class="actions"><button id="predict-online" ${!onlineSiteState||!maia.isReady||onlineAnalysisBusy?"disabled":""}>${onlineAnalysisBusy?"Predicting locally…":"Get Maia3 move suggestion"}</button></div></section>
+    <section class="panel"><div class="panel-title">Current browser game</div><div class="muted">Detects the chessboard in the active tab and follows live board changes. No website registration or special website integration is required. Board access is limited to the tab you explicitly ask the extension to inspect.</div><div class="actions"><button id="detect-current-board" class="primary">Detect current game</button><button id="predict-current-board" ${!detectedBoardState||detectedBoardState.status!=="live"||!maia.isReady||boardAnalysisBusy?"disabled":""}>${boardAnalysisBusy?"Predicting locally…":"Get Maia3 move suggestion"}</button></div><div id="detected-board-status" class="analysis">${detectedBoardState?(detectedBoardState.status==="live"?escapeHtml(new URL(detectedBoardState.url).hostname)+" · "+(detectedBoardState.turn==="w"?"White":"Black")+" to move · "+detectedBoardState.pieceCount+" pieces · updated "+Math.max(0,Math.floor((Date.now()-detectedBoardState.updatedAt)/1000))+"s ago":escapeHtml(detectedBoardState.message||"Chessboard found, but its position could not be read.")):"No board detected yet. Open a game and select Detect current game."}</div></section>
     <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
     <section class="clocks"><div class="clock-card ${clock.active===humanSide?"active":""}"><small>YOU · ${humanSide==="w"?"WHITE":"BLACK"}</small><strong id="white-clock">${formatTime(humanSide==="w"?clock.whiteMs:clock.blackMs)}</strong></div><div class="clock-card ${clock.active!==humanSide && clock.active!==null?"active":""}"><small>AI · ${humanSide==="w"?"BLACK":"WHITE"}</small><strong id="black-clock">${formatTime(humanSide==="w"?clock.blackMs:clock.whiteMs)}</strong></div></section>
     <section class="panel maia-panel"><div class="panel-title">Primary move model · Maia3 79M</div><div id="maia-status" class="analysis">${escapeHtml(maiaStatus)}</div><div class="model-progress"><div id="maia-progress" style="width:${maiaProgress}%"></div></div><div class="actions"><button id="maia-download" class="primary" ${maiaBusy||maia.isReady?"disabled":""}>${maia.isReady?"Maia3 loaded locally":maiaBusy?"Preparing Maia3…":"Download Maia3 79M · 156 MB"}</button>${!maiaBusy&&!maia.isReady?'<button id="maia-load-cache">Load cached model</button>':""}<button id="maia-remove" ${maiaBusy?"disabled":""}>Remove cached model</button>${modelDownloadController?'<button id="maia-cancel">Cancel download</button>':""}</div><div class="muted">Free-only lock: ${FREE_ONLY_RULES.enabled?"ACTIVE":"BLOCKED"}. No paid inference, API keys, subscriptions, trials or hosted compute. The only network action is this optional public model download. It uses about 156 MB of data; your internet provider may charge for data usage.</div></section>\n    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
@@ -252,28 +253,51 @@ function render() {
   document.querySelector("#reset-learning")!.addEventListener("click", () => void resetLearning());
   document.querySelectorAll<HTMLButtonElement>("[data-load-game]").forEach(button => button.addEventListener("click", () => loadArchivedGame(button.dataset.loadGame!)));
   saveActiveSession();
-  document.querySelector("#manage-sites")?.addEventListener("click",()=>chrome.runtime.openOptionsPage());
-  document.querySelector("#predict-online")?.addEventListener("click",()=>void predictOnlineSiteMove());
+  document.querySelector("#detect-current-board")?.addEventListener("click",()=>void detectCurrentBoard());
+  document.querySelector("#predict-current-board")?.addEventListener("click",()=>void predictCurrentBoardMove());
 }
 
-async function predictOnlineSiteMove():Promise<void>{
-  if(onlineAnalysisBusy)return;
-  if(!maia.isReady){lastAnalysis="Load the local Maia3 model first. No hosted inference is used.";render();return;}
-  onlineAnalysisBusy=true;render();
+async function detectCurrentBoard():Promise<void>{
   try{
-    const stored=await chrome.storage.local.get(["humanizedChessSiteState","humanizedChessAllowedSites"]);
-    const state=stored.humanizedChessSiteState as typeof onlineSiteState;
-    const allowed=Array.isArray(stored.humanizedChessAllowedSites)?stored.humanizedChessAllowedSites as string[]:[];
-    if(!state||!allowed.includes(state.origin)){lastAnalysis="No current position from a saved, permitted website was found. Add the site in Manage allowed sites and reload its page.";return;}
-    const onlineGame=new Chess();onlineGame.loadPgn(state.pgn);
-    const history=onlineGame.history({verbose:true}).map(move=>move.from+move.to+(move.promotion??""));
-    const prediction=await maia.predict(history,elo,opponentElo,1);
+    const tabs=await chrome.tabs.query({active:true,lastFocusedWindow:true});
+    const tab=tabs[0];
+    if(!tab?.id)throw new Error("No active browser tab was found.");
+    if(chrome.scripting?.executeScript){
+      await chrome.scripting.executeScript({target:{tabId:tab.id},files:["board-reader.js"]});
+    }
+    await new Promise(resolve=>setTimeout(resolve,650));
+    const stored=await chrome.storage.local.get("humanizedChessDetectedBoard");
+    detectedBoardState=stored.humanizedChessDetectedBoard??null;
+    if(!detectedBoardState||detectedBoardState.origin!==new URL(tab.url||"").origin){
+      lastAnalysis="No readable chessboard was found in the active tab. The reader supports common DOM-rendered chessboards; canvas-only boards need visual capture support.";
+    }else if(detectedBoardState.status!=="live"){
+      lastAnalysis=detectedBoardState.message||"The board was found, but the side to move could not be identified.";
+    }else{
+      lastAnalysis="Live board detected at "+new URL(detectedBoardState.url).hostname+". The reader is monitoring changes in this tab.";
+    }
+  }catch(error){lastAnalysis="Could not inspect the active tab. Check the extension's site-access permission: "+String(error);}
+  render();
+}
+
+async function predictCurrentBoardMove():Promise<void>{
+  if(boardAnalysisBusy)return;
+  if(!maia.isReady){lastAnalysis="Load the local Maia3 model first. No hosted inference is used.";render();return;}
+  boardAnalysisBusy=true;render();
+  try{
+    const stored=await chrome.storage.local.get("humanizedChessDetectedBoard");
+    const state=stored.humanizedChessDetectedBoard as DetectedBoardState|null;
+    if(!state||state.status!=="live"||Date.now()-state.updatedAt>10000){
+      lastAnalysis="No fresh live board is available. Press Detect current game while the chess game is active.";return;
+    }
+    const position=new Chess();
+    position.load(state.fen);
+    const prediction=await maia.predict([],elo,opponentElo,1,state.fen);
     const candidate=prediction.candidates[0];
-    if(!candidate){lastAnalysis="Maia3 returned no legal move for the website position.";return;}
-    const sanMove=onlineGame.move({from:candidate.uci.slice(0,2),to:candidate.uci.slice(2,4),promotion:candidate.uci[4] as "q"|"r"|"b"|"n"|undefined});
-    lastAnalysis="Online position from "+state.origin+(state.roomCode?" · room "+state.roomCode:"")+". Maia3 local suggestion: "+sanMove.san+" ("+candidate.uci+"), policy "+(candidate.probability*100).toFixed(1)+"%, W/D/L "+(prediction.wdl.win*100).toFixed(0)+"/"+(prediction.wdl.draw*100).toFixed(0)+"/"+(prediction.wdl.loss*100).toFixed(0)+". This is a suggestion only; it was not played on the website.";
-  }catch(error){lastAnalysis="Could not analyze the current website position: "+String(error);}
-  finally{onlineAnalysisBusy=false;render();}
+    if(!candidate){lastAnalysis="Maia3 returned no legal move for the detected position.";return;}
+    const move=position.move({from:candidate.uci.slice(0,2),to:candidate.uci.slice(2,4),promotion:candidate.uci[4] as "q"|"r"|"b"|"n"|undefined});
+    lastAnalysis="Live board at "+new URL(state.url).hostname+". Current turn: "+(state.turn==="w"?"White":"Black")+". Maia3 local suggestion: "+move.san+" ("+candidate.uci+"), policy "+(candidate.probability*100).toFixed(1)+"%, W/D/L "+(prediction.wdl.win*100).toFixed(0)+"/"+(prediction.wdl.draw*100).toFixed(0)+"/"+(prediction.wdl.loss*100).toFixed(0)+". Suggestion only; no move was played.";
+  }catch(error){lastAnalysis="Could not analyze the detected board: "+String(error);}
+  finally{boardAnalysisBusy=false;render();}
 }
 
 type PromotionChoice="q"|"r"|"b"|"n";
