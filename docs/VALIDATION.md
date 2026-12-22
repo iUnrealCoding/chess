@@ -88,7 +88,7 @@ NaN
 - Re-sign the IPA using the intended sideloading tool and install it on a physical iPhone. A truly unsigned IPA is not directly installable by iOS.
 - Open the containing app, enable the Safari extension in iOS Settings, and launch its popup from Safari.
 - Test touch selection, legal-move indicators, underpromotion, board orientation, scrolling, Dynamic Type, narrow screens and keyboard/file-picker interactions.
-- Start a game, dismiss Safari's extension popup, wait, then reopen it. Confirm the same game and clock are restored and elapsed time is charged to the side that was thinking. Confirm an interrupted AI inference resumes safely after the local model is available.
+- Start a game, dismiss Safari's extension popup, wait, then reopen it. Confirm the same game and clock are restored, undo restores the correct pre-turn clock snapshots, and elapsed time is charged to the side that was thinking. Confirm an interrupted AI inference resumes safely after the local model is available.
 - Download Maia3 on device, close/reopen the popup, and verify IndexedDB cache persistence. Confirm the UI reports WebGPU or WASM accurately and that inference remains entirely local.
 - Test model download cancellation, offline startup, low-storage failure, malformed local session recovery, PGN import/export, archive restore, calibration and Stockfish analysis.
 - Measure peak RAM and thermal/battery behavior on the actual iPhone. A successful simulator or CI build is not a substitute.
