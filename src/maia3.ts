@@ -68,10 +68,11 @@ export class Maia3Model{
     const gpu=await ort.InferenceSession.create(bytes,{executionProviders:["webgpu"],graphOptimizationLevel:"basic"});
     try{await this.validateSession(gpu);this.session=gpu;this.provider="webgpu";return;}catch(error){gpuError=error;await gpu.release();}
    }catch(error){gpuError=error;}
+   let wasm:ort.InferenceSession|null=null;
    try{
-    const wasm=await ort.InferenceSession.create(bytes,{executionProviders:["wasm"],graphOptimizationLevel:"basic"});
+    wasm=await ort.InferenceSession.create(bytes,{executionProviders:["wasm"],graphOptimizationLevel:"basic"});
     await this.validateSession(wasm);this.session=wasm;this.provider="wasm";
-   }catch(error){throw new Error("Maia3 failed its local inference smoke test. WebGPU: "+String(gpuError)+"; WASM: "+String(error));}
+   }catch(error){try{await wasm?.release();}catch{}throw new Error("Maia3 failed its local inference smoke test. WebGPU: "+String(gpuError)+"; WASM: "+String(error));}
   })();
   try{await this.loading;}catch(e){this.session=null;throw e;}finally{this.loading=null;}
  }
