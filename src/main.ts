@@ -51,7 +51,7 @@ let evalMate: number | null = null;
 
 const ACTIVE_SESSION_KEY="humanizedChess.activeGame.v1";
 type ActiveSession={
-  version:1;pgn:string;settings:AppSettings;clock:ClockState;gameStarted:true;
+  version:1;pgn:string;settings:AppSettings;clock:ClockState;clockHistory:ClockState[];gameStarted:true;
   flaggedSide:"w"|"b"|null;resignedSide:"w"|"b"|null;drawAgreed:boolean;
   drawOfferPending:boolean;aiError:boolean;lastAnalysis:string;savedAt:number;wasBusy:boolean;
 };
@@ -61,7 +61,7 @@ function saveActiveSession():void{
       localStorage.removeItem(ACTIVE_SESSION_KEY);return;
     }
     const session:ActiveSession={
-      version:1,pgn:game.pgn(),settings:settingsSnapshot(),clock:{...clock},gameStarted:true,
+      version:1,pgn:game.pgn(),settings:settingsSnapshot(),clock:{...clock},clockHistory:clockHistory.map(snapshot=>({...snapshot})),gameStarted:true,
       flaggedSide,resignedSide,drawAgreed,drawOfferPending,aiError,lastAnalysis,
       savedAt:Date.now(),wasBusy:busy
     };
@@ -90,6 +90,8 @@ function restoreActiveSession():boolean{
     opponentElo=Math.max(600,Math.min(2800,settings.opponentElo));
     style=settings.style;humanSide=settings.humanSide;timeControlName=settings.timeControlName;
     clock={whiteMs:savedClock.whiteMs,blackMs:savedClock.blackMs,incrementMs:savedClock.incrementMs,active:savedClock.active};
+    const validSnapshot=(item:unknown):item is ClockState=>{if(typeof item!=="object"||item===null||Array.isArray(item))return false;const s=item as Record<string,unknown>;return validClock(s.whiteMs)&&validClock(s.blackMs)&&validClock(s.incrementMs)&&(s.active===null||s.active==="w"||s.active==="b");};
+    clockHistory=Array.isArray(value.clockHistory)?value.clockHistory.filter(validSnapshot).slice(-500):[];
     const elapsed=Math.max(0,Math.min(86_400_000,Date.now()-(Number.isFinite(value.savedAt)?value.savedAt!:Date.now())));
     if(clock.active==="w")clock.whiteMs=Math.max(0,clock.whiteMs-elapsed);
     if(clock.active==="b")clock.blackMs=Math.max(0,clock.blackMs-elapsed);
