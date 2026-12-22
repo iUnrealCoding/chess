@@ -82,7 +82,7 @@ NaN
 
 ## iPhone Safari / unsigned IPA gates
 
-- Confirm the Safari-only manifest has a toolbar popup pointing at `sidepanel.html`, removes Chrome's `side_panel` and background service worker, retains only required storage and model-host permissions, and requests `unlimitedStorage` for the local profile.
+- Confirm the Safari-only manifest requires iOS 17.0 or later and has a toolbar popup pointing at `sidepanel.html`, removes Chrome's `side_panel` and background service worker, retains only required storage and model-host permissions, and requests `unlimitedStorage` for the local profile.
 - Confirm the generated Xcode project contains an iOS app target and a Safari Web Extension target.
 - Build for generic `iphoneos` with code signing disabled. Inspect the IPA to confirm `Payload/*.app/PlugIns/*.appex` exists and neither the app nor extension contains a code signature or provisioning profile.
 - Re-sign the IPA using the intended sideloading tool and install it on a physical iPhone. A truly unsigned IPA is not directly installable by iOS.
