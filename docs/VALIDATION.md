@@ -107,7 +107,17 @@ Manual browser checks still required before describing autonomous play as produc
 5. Navigate or reload the active game tab. Auto-play must stop.
 6. Make multiple moves between scans. The tracker must mark history uncertain, clear its reconstructed line, and require explicit turn confirmation before continuing.
 7. Test a promotion, castling, en-passant, board flip, zoom, and a board near the edge of the viewport.
-8. Close the extension panel. The current controller is panel-owned and does not continue running. A separate background/offscreen inference controller is required before unattended play can survive panel dismissal.
+8. Close the extension panel in Chrome. The background/offscreen controller should continue tracking and playing; reopen the panel and verify its status is restored. On Safari, the fallback is panel-owned and stops when the panel closes.
 9. Repeat on the separately deployed Humanized Chess test website. The extension must not depend on the website-specific bridge or whitelist.
 
 No CI result substitutes for these real-browser checks. Websites may reject synthetic pointer events, and canvas/WebGL or 3D boards may not be readable by the current detector.
+
+
+## Background/offscreen controller checks (Chrome)
+
+- Confirm the Chrome manifest includes the `offscreen` permission and the built `offscreen.html` entry. The Safari packaging step must remove both because Safari does not use the Chrome MV3 background/offscreen architecture.
+- Start auto-play only after a live board scan and explicit side-to-move confirmation. Verify the background controller loads the existing IndexedDB model cache and never starts a model download.
+- Close the side panel while a game is active. The offscreen heartbeat should continue requesting active-tab screenshots through the service worker and use local ONNX inference only.
+- Switch tabs, navigate, reload, close the game tab, obscure the board, or reject a move. The service worker must stop the session and clear its persisted configuration.
+- Reopen the panel. It should restore the active/stopped status and leave the stop button available even if the panel's own model instance has not loaded yet.
+- Verify that repeated heartbeat status updates do not cause the entire panel to rerender continuously.
