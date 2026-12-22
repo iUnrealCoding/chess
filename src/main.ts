@@ -361,14 +361,14 @@ async function downloadMaiaModel() {
   if(maiaBusy||maia.isReady)return;
   const confirmed=window.confirm("Download Maia3 79M (156 MB) from its public, ungated model repository? No paid API, inference provider, cloud compute, subscription or trial is used. Your ISP or mobile provider may charge for data usage. Continue?");
   if(!confirmed)return;
-  maiaBusy=true;maiaProgress=0;modelDownloadController=new AbortController();maiaStatus="Checking free local storage and the allowlisted public model source…";render();
+  maiaBusy=true;maiaProgress=0;const controller=new AbortController();modelDownloadController=controller;maiaStatus="Checking free local storage and the allowlisted public model source…";render();
   try{
     await maia.downloadAndLoad((received,total)=>{
       maiaProgress=Math.min(100,Math.round(received/total*100));
       maiaStatus="Downloading Maia3 locally: "+(received/1000000).toFixed(0)+" / "+(total/1000000).toFixed(0)+" MB.";
       const status=document.querySelector("#maia-status");if(status)status.textContent=maiaStatus;
       const progress=document.querySelector<HTMLElement>("#maia-progress");if(progress)progress.style.width=maiaProgress+"%";
-    },modelDownloadController.signal);
+    },controller.signal);
     maiaProgress=100;maiaStatus="Maia3 79M loaded. Inference now runs locally.";
   }catch(error){maiaStatus=error instanceof DOMException&&error.name==="AbortError"?"Model download cancelled. No partial model was cached.":"Model setup stopped safely: "+String(error);}
   finally{modelDownloadController=null;maiaBusy=false;render();}
