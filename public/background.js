@@ -46,6 +46,8 @@ async function setStatus(status, message, extra = {}) {
   await chrome.storage.local.set({ [STATUS_KEY]: { ...next, updatedAt: Date.now() } });
 }
 async function stopAutoPlay(reason = "Stopped by user.") {
+  const active = await chrome.storage.local.get(CONFIG_KEY);
+  if (active[CONFIG_KEY]?.tabId) chrome.tabs.sendMessage(active[CONFIG_KEY].tabId, { type: "HC_CLEAR_SUGGESTION" }).catch(() => undefined);
   await chrome.storage.local.remove([CONFIG_KEY, PENDING_KEY]);
   await setStatus("stopped", reason);
   try {
@@ -139,6 +141,7 @@ async function processTick() {
     const pending = stored[PENDING_KEY];
     if (pending) {
       if (result.placement === pending.expectedPlacement) {
+        await chrome.tabs.sendMessage(tab.id, { type: "HC_CLEAR_SUGGESTION" }).catch(() => undefined);
         await chrome.storage.local.remove(PENDING_KEY);
         await setStatus("active", "Verified " + pending.san + " on the live board.", { tabId: config.tabId, origin: config.origin, side: config.side });
       } else if (Date.now() - pending.sentAt > 6500 || result.placement !== pending.previousPlacement) {
