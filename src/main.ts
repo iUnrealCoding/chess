@@ -316,7 +316,7 @@ async function detectCurrentBoard():Promise<void>{
     if(observation.transition==="resync")confirmed=false;
     visualTurn=chosenTurn;
     boardMonitoringEnabled=true;
-    detectedBoardState={version:3,tabId:tab.id,origin:activeOrigin,url:tab.url!,fen:candidateFen,turn:chosenTurn,turnConfirmed:confirmed,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,orientation:visual.orientation,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual",historyUci:session.historyUci,initialFen:session.initialFen,historyComplete:session.historyComplete,historyMessage:session.message};
+    detectedBoardState={version:3,tabId:tab.id,origin:activeOrigin,url:tab.url!,fen:session.currentFen,turn:new Chess(session.currentFen).turn(),turnConfirmed:confirmed,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,orientation:visual.orientation,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual",historyUci:session.historyUci,initialFen:session.initialFen,historyComplete:session.historyComplete,historyMessage:session.message};
     await chrome.storage.local.set({humanizedChessDetectedBoard:detectedBoardState,humanizedChessExternalGames:externalGames.all()});
     await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_VISUAL_BOARD_RECT",rect,orientation:visual.orientation});
     lastAnalysis="Live board read · "+(visual.meanConfidence*100).toFixed(0)+"% visual confidence · "+(chosenTurn==="w"?"White":"Black")+" to move · "+session.historyUci.length+" tracked moves. "+session.message;
@@ -362,7 +362,8 @@ async function maybeAutoPlayDetectedPosition():Promise<void>{
     await showMoveArrow(tab.id,candidate.uci.slice(0,2),candidate.uci.slice(2,4));
     if(!state.boardRect)throw new Error("Board geometry is unavailable. Scan again.");
     const expectedPlacement=position.fen().split(" ")[0];
-    await chrome.scripting.executeScript({target:{tabId:tab.id},func:async(from:string,to:string,rect:{x:number;y:number;width:number;height:number},flipped:boolean)=>{
+    const promotion=Boolean(candidate.uci[4]);
+    await chrome.scripting.executeScript({target:{tabId:tab.id},func:async(from:string,to:string,rect:{x:number;y:number;width:number;height:number},flipped:boolean,promotion:boolean)=>{
       const files="abcdefgh";
       const clickSquare=async(square:string)=>{
         const file=files.indexOf(square[0]),rank=Number(square[1]),col=flipped?7-file:file,row=flipped?rank-1:8-rank;
@@ -376,7 +377,8 @@ async function maybeAutoPlayDetectedPosition():Promise<void>{
         target.dispatchEvent(new MouseEvent("click",opts));
       };
       await clickSquare(from);await new Promise(resolve=>setTimeout(resolve,140));await clickSquare(to);
-    },args:[candidate.uci.slice(0,2),candidate.uci.slice(2,4),state.boardRect,state.orientation==="black"]});
+      if(promotion){await new Promise(resolve=>setTimeout(resolve,300));const options=[...document.querySelectorAll("button,[role=button]")] as HTMLElement[];const queen=options.find(el=>/queen|promote.*queen|♕|♛/i.test((el.getAttribute("aria-label")||"")+" "+(el.getAttribute("title")||"")+" "+(el.textContent||"")));queen?.click();}
+    },args:[candidate.uci.slice(0,2),candidate.uci.slice(2,4),state.boardRect,state.orientation==="black",promotion]});
     lastAnalysis="Move sent: "+move.san+". Verifying the website accepted it…";
     const deadline=Date.now()+6500;
     let verified=false;
