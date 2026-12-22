@@ -34,6 +34,7 @@ let style: Style = "adaptive";
 let humanSide: "w" | "b" = "w";
 let memory: AppMemory = emptyMemory();
 let clock: ClockState = createClock(TIME_CONTROLS.rapid);
+let clockHistory: ClockState[] = [];
 let timeControlName = "rapid";
 let flaggedSide: "w" | "b" | null = null;
 let resignedSide: "w" | "b" | null = null;
@@ -196,6 +197,7 @@ function onSquare(square: string) {
           if(!["q","r","b","n"].includes(normalized)){lastAnalysis="Invalid promotion choice. Choose q, r, b, or n.";render();return;}
           promotion=normalized as "q"|"r"|"b"|"n";
         }
+        clockHistory.push({...clock});
         game.move({ from:selected, to:square, promotion:move.promotion?promotion:undefined });
         evalScoreCp=null; evalMate=null;
         if (humanSide==="w") clock.whiteMs += clock.incrementMs; else clock.blackMs += clock.incrementMs;
@@ -347,6 +349,7 @@ async function aiMove() {
       const explanation=explainHumanMove(game.fen(),uci);
       evalScoreCp=whiteScore;evalMate=null;
       if(moveNumber<=12)lastAiOpeningChoice={prefix:openingPrefix,move:uci,opening:opening.name};else lastAiOpeningChoice=null;
+      clockHistory.push({...clock});
       game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] as "q"|"r"|"b"|"n"|undefined});
       if(aiSide==="w")clock.whiteMs+=clock.incrementMs;else clock.blackMs+=clock.incrementMs;
       clock.active=humanSide;
@@ -440,6 +443,7 @@ function newGame() {
   if (!maia.isReady) { lastAnalysis="Download Maia3 79M first. The model is required for local AI play."; render(); return; }
   if (isPrivateGame && game.history().length && !archived) void finishGame();
   game=new Chess();
+  clockHistory=[];
   evalScoreCp=null; evalMate=null;
   game.header("Event","Humanized Chess Private Game");
   game.header("White",humanSide==="w"?"You":"Humanized Chess AI");
@@ -479,11 +483,13 @@ function undo() {
   const plies=game.history().length;
   game.undo();
   if (plies>=2) game.undo();
+  const restoreCount=Math.min(plies,2);
+  const snapshots=clockHistory.splice(Math.max(0,clockHistory.length-restoreCount),restoreCount);
   selected=null;
   evalScoreCp=null; evalMate=null;
   flaggedSide=null;resignedSide=null;drawAgreed=false;drawOfferPending=false;
   archived=false;
-  clock=createClock(TIME_CONTROLS[timeControlName]);
+  clock=snapshots.length?{...snapshots[0]}:createClock(TIME_CONTROLS[timeControlName]);
   clock.active=game.turn();
   lastClockTick=Date.now();
   render();
@@ -568,6 +574,7 @@ async function importPgn(event: Event) {
     const imported=new Chess();
     imported.loadPgn(pgn);
     game=imported;
+    clockHistory=[];
     evalScoreCp=null; evalMate=null;
     isPrivateGame=false;
     gameStarted=false;
@@ -584,7 +591,7 @@ function loadArchivedGame(id: string) {
   try {
     const loaded=new Chess();
     loaded.loadPgn(archivedGame.pgn);
-    game=loaded; evalScoreCp=null; evalMate=null; isPrivateGame=false; gameStarted=false; selected=null; flaggedSide=null; resignedSide=null; drawAgreed=false; drawOfferPending=false; archived=true; clock.active=null;
+    game=loaded; clockHistory=[]; evalScoreCp=null; evalMate=null; isPrivateGame=false; gameStarted=false; selected=null; flaggedSide=null; resignedSide=null; drawAgreed=false; drawOfferPending=false; archived=true; clock.active=null;
     lastAnalysis=`Loaded archived game: ${archivedGame.opening} · ${archivedGame.result}`;
     render();
   } catch { lastAnalysis="This archived game could not be loaded."; render(); }
