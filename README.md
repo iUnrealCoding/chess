@@ -11,7 +11,7 @@ A local-first Chromium Manifest V3 side-panel extension for private chess games,
 - Opponent tendency summaries stored locally.
 - Position-complexity and clock-aware engine search budgets.
 - Bullet, blitz, rapid and classical time controls.
-- PGN import/export, recent-game archive and local memory export.
+- Play as White or Black with a rotated board, local clocks, and undo/new-game controls.\n- PGN import/export, recent-game archive and local memory export.\n- Persistent settings and a resettable learning profile.\n- A match-calibration panel that records known-rated results by time control, colour and outcome; preliminary estimates require 100 games.
 - Match-based performance estimation with sample-size and uncertainty reporting.
 - No third-party live-game inspection, overlays, move injection or online-game assistance.
 
@@ -35,7 +35,7 @@ The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly en
 4. Choose **Load unpacked** and select the generated `dist` directory.
 5. Click the extension icon to open the Humanized Chess side panel.
 
-The extension runs locally. Game archives and opponent profiles use `chrome.storage.local` and are not sent to a server.
+The extension runs locally. Game archives, calibration records, settings and opponent profiles use `chrome.storage.local` and are not sent to a server.
 
 ## Architecture
 
