@@ -63,6 +63,7 @@ let lastAutoPlayedFen="";
 let autoPlayStatusMessage="Auto-play runs locally in the background after you start it. Stop it here at any time.";
 let visualTurn:"w"|"b"="w";
 let boardMonitoringEnabled=false;
+let boardScanBusy=false;
 let turnConfirmed=false;
 let currentActiveTabId:number|null=null;
 const externalGames=new ExternalGameTracker();
@@ -71,7 +72,7 @@ setInterval(()=>{if(boardMonitoringEnabled&&!boardAnalysisBusy&&!autoPlayBusy)vo
 function stopExternalAutoPlay(reason:string):void{
   if(!autoPlayEnabled)return;
   if(hasPersistentOffscreenController)void chrome.runtime.sendMessage({type:"HC_AUTOPLAY_STOP"}).catch(()=>undefined);
-  autoPlayEnabled=false;autoPlayTabId=null;autoPlayOrigin=null;lastAutoPlayedFen="";autoPlayStatusMessage="Stopped: "+reason;
+  autoPlayEnabled=false;boardMonitoringEnabled=true;autoPlayTabId=null;autoPlayOrigin=null;lastAutoPlayedFen="";autoPlayStatusMessage="Stopped: "+reason;
   lastAnalysis="Auto-play stopped: "+reason;render();
 }
 void chrome.tabs.query({active:true,lastFocusedWindow:true}).then(tabs=>{currentActiveTabId=tabs[0]?.id??null;}).catch(()=>undefined);
@@ -324,6 +325,8 @@ function render() {
 }
 
 async function detectCurrentBoard():Promise<void>{
+  if(boardScanBusy||(autoPlayEnabled&&hasPersistentOffscreenController))return;
+  boardScanBusy=true;
   try{
     const tab=await activeGameTab();
     if(tab.windowId===undefined||!tab.id)throw new Error("No active browser tab was found.");
@@ -365,6 +368,7 @@ async function detectCurrentBoard():Promise<void>{
     lastAnalysis="Live board read · "+(visual.meanConfidence*100).toFixed(0)+"% visual confidence · "+(chosenTurn==="w"?"White":"Black")+" to move · "+session.historyUci.length+" tracked moves. "+session.message;
     if(observation.transition==="resync")lastAnalysis+=" Auto-play paused until the position/turn is confirmed.";
   }catch(error){lastAnalysis="Could not read the visible board: "+String(error);if(autoPlayEnabled)stopExternalAutoPlay("live board detection failed. "+String(error));render();return;}
+  finally{boardScanBusy=false;}
   render();
 }
 
@@ -375,11 +379,13 @@ async function toggleAutoPlay():Promise<void>{
     if(!tab.id||tab.id!==currentActiveTabId||!detectedBoardState||detectedBoardState.status!=="live"||detectedBoardState.tabId!==tab.id||detectedBoardState.origin!==new URL(tab.url||"").origin)throw new Error("Scan the current chessboard first.");
     if(!detectedBoardState.turnConfirmed)throw new Error("Confirm the side to move before enabling autonomous play.");
     if(!maia.isReady)throw new Error("Load the local Maia3 model first.");
-    if(!hasPersistentOffscreenController){autoPlayEnabled=true;autoPlayTabId=tab.id;autoPlayOrigin=new URL(tab.url!).origin;lastAutoPlayedFen="";autoPlayStatusMessage="Panel-owned Safari fallback active. Keep this panel open.";lastAnalysis=autoPlayStatusMessage;render();void maybeAutoPlayDetectedPosition();return;}
+    if(boardScanBusy)throw new Error("Wait for the current board scan to finish.");
+    if(!hasPersistentOffscreenController){boardMonitoringEnabled=true;autoPlayEnabled=true;autoPlayTabId=tab.id;autoPlayOrigin=new URL(tab.url!).origin;lastAutoPlayedFen="";autoPlayStatusMessage="Panel-owned Safari fallback active. Keep this panel open.";lastAnalysis=autoPlayStatusMessage;render();void maybeAutoPlayDetectedPosition();return;}
+    boardMonitoringEnabled=false;
     const response=await chrome.runtime.sendMessage({type:"HC_AUTOPLAY_START",config:{tabId:tab.id,origin:new URL(tab.url!).origin,side:autoPlaySide,turn:detectedBoardState.turn,turnConfirmed:detectedBoardState.turnConfirmed,elo,opponentElo,style}});
     if(!response?.ok)throw new Error(response?.message??"Background controller did not start.");
     autoPlayEnabled=true;boardMonitoringEnabled=false;autoPlayTabId=tab.id;autoPlayOrigin=new URL(tab.url!).origin;autoPlayStatusMessage=response.message;lastAnalysis=response.message;render();
-  }catch(error){autoPlayEnabled=false;autoPlayTabId=null;autoPlayOrigin=null;lastAnalysis=String(error);autoPlayStatusMessage=String(error);render();}
+  }catch(error){boardMonitoringEnabled=true;autoPlayEnabled=false;autoPlayTabId=null;autoPlayOrigin=null;lastAnalysis=String(error);autoPlayStatusMessage=String(error);render();}
 }
 async function maybeAutoPlayDetectedPosition():Promise<void>{
   if(!autoPlayEnabled||autoPlayBusy||!maia.isReady)return;
