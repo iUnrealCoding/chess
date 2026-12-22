@@ -197,7 +197,10 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   }).catch(() => undefined);
 });
 chrome.tabs.onRemoved.addListener(tabId => {
-  void chrome.storage.local.get(CONFIG_KEY).then(data => {
-    if (data[CONFIG_KEY]?.tabId === tabId) return stopAutoPlay("The game tab was closed.");
+  void chrome.storage.local.get([CONFIG_KEY, "humanizedChessExternalGames"]).then(async data => {
+    if (data[CONFIG_KEY]?.tabId === tabId) await stopAutoPlay("The game tab was closed.");
+    const sessions = Array.isArray(data.humanizedChessExternalGames) ? data.humanizedChessExternalGames : [];
+    const remaining = sessions.filter(session => session.tabId !== tabId);
+    if (remaining.length !== sessions.length) await chrome.storage.local.set({ humanizedChessExternalGames: remaining });
   }).catch(() => undefined);
 });
