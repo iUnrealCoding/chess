@@ -71,7 +71,7 @@ function renderBoard(): string {
     const active=selected===square;
     const target=targets.has(square);
     return `<button class="square ${light?"light":"dark"} ${active?"selected":""} ${target?"target":""}" data-square="${square}" aria-label="${square} ${pieceKey}">${piece?glyph[pieceKey]:""}${displayCol===0?`<small>${8-r}</small>`:""}${displayRow===7?`<i>${"abcdefgh"[col]}</i>`:""}</button>`;
-  })).join("").join("");
+  }).join("")).join("");
 }
 
 function render() {
