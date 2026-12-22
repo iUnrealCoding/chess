@@ -15,7 +15,7 @@ let busy = false;
 let elo = 1800;
 let style: Style = "adaptive";
 let memory: AppMemory = emptyMemory();
-let clock: ClockState = createClock(TIME_CONTROLS.rapid);
+let clock: ClockState = createClock(TIME_CONTROLS.rapid);\nclock.active = "w";
 let timeControlName = "rapid";
 let flaggedSide: "w" | "b" | null = null;
 let archived = false;
@@ -269,7 +269,7 @@ function loadArchivedGame(id: string) {
 
 function tickClock() {
   const now=Date.now();
-  const delta=Math.min(1000,Math.max(0,now-lastClockTick));
+  const delta=Math.max(0,now-lastClockTick);
   lastClockTick=now;
   if (!clock.active || flaggedSide || game.isGameOver()) return;
   if (clock.active==="w") {
