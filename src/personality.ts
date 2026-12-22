@@ -28,12 +28,15 @@ export function derivePersonality(profile: HumanProfile, selected: Style): Perso
     : 0.5;
   const aggression = clamp(profile.aggression, 0, 100) / 100;
   const riskTolerance = clamp(profile.risk, 0, 100) / 100;
+  const recent = profile.recentResults.slice(-8);
+  const recentForm = recent.length ? recent.reduce((sum,value)=>sum+value,0)/recent.length : 0.5;
+  const adaptiveRisk = clamp(riskTolerance + (recentForm < 0.4 ? 0.08 : recentForm > 0.75 ? -0.05 : 0), 0, 1);
   const positionalPatience = style === "positional" ? 0.85 : style === "attacking" ? 0.35 : 0.62;
   const simplificationBias = style === "technical" ? 0.82 : style === "attacking" ? 0.28 : 0.55;
   return {
     style,
     aggression: clamp(aggression * 0.75 + opponentAggression * 0.25, 0, 1),
-    riskTolerance: clamp(riskTolerance * 0.8 + (1 - opponentAggression) * 0.2, 0, 1),
+    riskTolerance: clamp(adaptiveRisk * 0.8 + (1 - opponentAggression) * 0.2, 0, 1),
     positionalPatience,
     simplificationBias,
     consistency: 0.9
