@@ -1,4 +1,4 @@
-import { Chess } from "chess.js";
+import { Chess, type Square } from "chess.js";
 import { ChessEngine } from "./engine";
 import { chooseHumanMove, explainHumanMove, type Style } from "./human";
 import { chooseThinkBudget, createClock, TIME_CONTROLS, type ClockState } from "./clock";
@@ -66,7 +66,7 @@ function renderBoard(): string {
   const targets=new Set(legal.map(move=>move.to));
   return rows.map((r,displayRow)=>cols.map((col,displayCol)=>{
     const piece=board[r][col];
-    const square="abcdefgh"[col]+(8-r);
+    const square=("abcdefgh"[col]+(8-r)) as Square;
     const light=(r+col)%2===0;
     const pieceKey=piece?(piece.color==="w"?"w":"b")+piece.type:"";
     const active=selected===square;
