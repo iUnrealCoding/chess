@@ -21,7 +21,7 @@ describe("ExternalGameTracker", () => {
     const game = new Chess();
     tracker.observe(12, "https://repeat.test", game.fen());
     const moves = [["g1", "f3"], ["g8", "f6"], ["f3", "g1"], ["f6", "g8"]];
-    let last = null;
+    let last: ReturnType<ExternalGameTracker["observe"]> | null = null;
     for (const [from, to] of moves) {
       game.move({ from: from as never, to: to as never });
       last = tracker.observe(12, "https://repeat.test", game.fen());
