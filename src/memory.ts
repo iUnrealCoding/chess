@@ -43,7 +43,8 @@ export async function loadMemory(): Promise<AppMemory> {
   const stored = await chrome.storage.local.get(STORAGE_KEY);
   const value = stored[STORAGE_KEY] as AppMemory | undefined;
   if (!value || value.version !== 1) return emptyMemory();
-  return { ...emptyMemory(), ...value, profile: { ...emptyMemory().profile, ...value.profile }, games: value.games ?? [] };
+  const games=(value.games ?? []).map(game=>({ ...game, aiScore:Number.isFinite(game.aiScore)?game.aiScore:0.5 }));
+  return { ...emptyMemory(), ...value, profile: { ...emptyMemory().profile, ...value.profile }, games };
 }
 
 export async function saveMemory(memory: AppMemory): Promise<void> {
