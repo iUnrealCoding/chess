@@ -370,7 +370,7 @@ async function aiMove() {
 async function loadCachedMaiaModel(){
   if(maiaBusy||maia.isReady)return;
   maiaBusy=true;maiaStatus="Loading the cached Maia3 model locally…";render();
-  try{const ready=await maia.loadCached();maiaStatus=ready?"Maia3 79M loaded from local cache. Inference is offline.":"No valid local model cache was found. Download Maia3 to enable play.";
+  try{const ready=await maia.loadCached();maiaStatus=ready?"Maia3 79M loaded from local cache. Offline inference provider: ${maia.executionProvider?.toUpperCase()??"unknown"}.":"No valid local model cache was found. Download Maia3 to enable play.";
   }catch(error){maiaStatus="Cached model could not be loaded: "+String(error);}
   finally{maiaBusy=false;render();}
 }
@@ -392,7 +392,7 @@ async function downloadMaiaModel() {
       const status=document.querySelector("#maia-status");if(status)status.textContent=maiaStatus;
       const progress=document.querySelector<HTMLElement>("#maia-progress");if(progress)progress.style.width=maiaProgress+"%";
     },controller.signal);
-    maiaProgress=100;maiaStatus="Maia3 79M loaded. Inference now runs locally.";
+    maiaProgress=100;maiaStatus="Maia3 79M loaded. Offline inference provider: ${maia.executionProvider?.toUpperCase()??"unknown"}.";
   }catch(error){maiaStatus=error instanceof DOMException&&error.name==="AbortError"?"Model download cancelled. No partial model was cached.":"Model setup stopped safely: "+String(error);}
   finally{modelDownloadController=null;maiaBusy=false;render();}
 }
@@ -636,7 +636,7 @@ function tickClock() {
   document.querySelectorAll(".clock-card")[1]?.classList.toggle("active",clock.active!==humanSide && clock.active!==null);
 }
 
-void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; opponentElo=settings.opponentElo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=null; lastClockTick=Date.now(); render();maiaBusy=true;maiaStatus="Checking the local Maia3 cache…";render();void maia.loadCached().then(ready=>{maiaStatus=ready?"Maia3 79M loaded from local cache. Inference is offline.":"Maia3 79M is not downloaded. Download it once to enable play.";}).catch(error=>{maiaStatus="Could not load local Maia3 cache: "+String(error);}).finally(()=>{maiaBusy=false;render();}); }).catch(error=>{lastAnalysis="Local settings or memory could not be loaded: "+String(error);clock.active=null;render();});
+void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; opponentElo=settings.opponentElo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=null; lastClockTick=Date.now(); render();maiaBusy=true;maiaStatus="Checking the local Maia3 cache…";render();void maia.loadCached().then(ready=>{maiaStatus=ready?"Maia3 79M loaded from local cache. Offline inference provider: ${maia.executionProvider?.toUpperCase()??"unknown"}.":"Maia3 79M is not downloaded. Download it once to enable play.";}).catch(error=>{maiaStatus="Could not load local Maia3 cache: "+String(error);}).finally(()=>{maiaBusy=false;render();}); }).catch(error=>{lastAnalysis="Local settings or memory could not be loaded: "+String(error);clock.active=null;render();});
 window.setInterval(tickClock,100);
 window.addEventListener("beforeunload", () => {
   void saveMemory(memory);
