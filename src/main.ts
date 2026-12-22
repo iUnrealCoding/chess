@@ -133,7 +133,7 @@ function render() {
       <label>AI rating · Lichess <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>\n      <label>Opponent rating · Lichess <input id="opponent-elo" type="number" min="600" max="2800" step="25" value="${opponentElo}"></label>
       <label>Your colour<select id="human-side" ${isPrivateGame && gameStarted ? "disabled" : ""}><option value="w">White</option><option value="b">Black</option></select></label>
       <label>Playing identity<select id="style"><option value="adaptive">Adaptive</option><option value="universal">Universal</option><option value="attacking">Attacking</option><option value="positional">Positional</option><option value="technical">Technical</option></select></label>
-      <label>Time control<select id="time-control" ${isPrivateGame && gameStarted && game.history().length>0 ? "disabled" : ""}><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
+      <label>Time control<select id="time-control" ${isPrivateGame && gameStarted ? "disabled" : ""}><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
       <div class="actions"><button id="new-game" class="primary">New game</button>${aiError&&maia.isReady?'<button id="retry-ai" class="primary">Retry AI move</button>':""}<button id="undo">Undo turn</button><button id="resign">Resign</button><button id="offer-draw">Offer draw</button><button id="analyse">Analyse</button></div>
       <div class="actions"><button id="export-pgn">Export PGN</button><button id="import-pgn">Import PGN</button><button id="export-memory">Export memory</button><button id="reset-learning">Reset learning</button></div>
       <input id="pgn-file" type="file" accept=".pgn,.txt,text/plain" hidden>
@@ -387,7 +387,8 @@ async function downloadMaiaModel() {
   try{
     await maia.downloadAndLoad((received,total)=>{
       maiaProgress=Math.min(100,Math.round(received/total*100));
-      maiaStatus="Downloading Maia3 locally: "+(received/1000000).toFixed(0)+" / "+(total/1000000).toFixed(0)+" MB.";
+      maiaStatus=received>=total?"Download complete. Validating local inference…":"Downloading Maia3 locally: "+(received/1000000).toFixed(0)+" / "+(total/1000000).toFixed(0)+" MB.";
+      if(received>=total){modelDownloadController=null;document.querySelector("#maia-cancel")?.remove();}
       const status=document.querySelector("#maia-status");if(status)status.textContent=maiaStatus;
       const progress=document.querySelector<HTMLElement>("#maia-progress");if(progress)progress.style.width=maiaProgress+"%";
     },controller.signal);
