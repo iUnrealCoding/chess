@@ -580,7 +580,7 @@ function downloadFile(name: string, content: string, type: string) {
   const url=URL.createObjectURL(new Blob([content],{type}));
   const anchor=document.createElement("a");
   anchor.href=url; anchor.download=name; anchor.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(()=>URL.revokeObjectURL(url),1_000);
 }
 async function importPgn(event: Event) {
   if(busy){lastAnalysis="Wait for the current operation before importing a PGN.";render();return;}
