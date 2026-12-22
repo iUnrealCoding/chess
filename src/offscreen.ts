@@ -77,11 +77,6 @@ async function processTick(tick: Tick): Promise<Record<string, unknown>> {
     const observation = tracker.observe(config.tabId, config.origin, fen);
     if (observation.transition === "new-game") lastMoveFen = "";
     const session = observation.session;
-    if (observation.transition === "resync") {
-      return { status: "resync", message: session.message, externalGames: tracker.all(), placement: visual.placement };
-    }
-    lastPlacement = visual.placement;
-    currentTurn = new Chess(session.currentFen).turn();
     const scaleX = tick.viewport.width / (visual.frame?.width ?? tick.viewport.width);
     const scaleY = tick.viewport.height / (visual.frame?.height ?? tick.viewport.height);
     const boardRect = {
@@ -90,8 +85,21 @@ async function processTick(tick: Tick): Promise<Record<string, unknown>> {
       width: (visual.corners.x1 - visual.corners.x0) * scaleX,
       height: (visual.corners.y1 - visual.corners.y0) * scaleY
     };
+    lastPlacement = visual.placement;
+    currentTurn = new Chess(session.currentFen).turn();
+    const observedState = {
+      placement: visual.placement, fen: session.currentFen, turn: currentTurn,
+      historyUci: session.historyUci, initialFen: session.initialFen,
+      historyComplete: session.historyComplete, historyMessage: session.message,
+      boardRect, orientation: visual.orientation, confidence: visual.meanConfidence,
+      minConfidence: visual.minConfidence,
+      pieceCount: visual.placement.replace(/[^prnbqkPRNBQK]/g, "").length
+    };
+    if (observation.transition === "resync") {
+      return { status: "resync", message: session.message, externalGames: tracker.all(), ...observedState, turnConfirmed: false };
+    }
     if (currentTurn !== config.side || session.currentFen === lastMoveFen) {
-      return { status: "watching", placement: visual.placement, turn: currentTurn, confidence: visual.meanConfidence, externalGames: tracker.all() };
+      return { status: "watching", externalGames: tracker.all(), ...observedState, turnConfirmed: true };
     }
     const position = new Chess(session.currentFen);
     if (position.isGameOver()) return { status: "game-over", message: "The observed game has ended.", externalGames: tracker.all() };
@@ -111,6 +119,7 @@ async function processTick(tick: Tick): Promise<Record<string, unknown>> {
     return {
       status: "move", uci: candidate.uci, san: move.san,
       expectedPlacement: position.fen().split(" ")[0],
+      ...observedState, turnConfirmed: true,
       from: candidate.uci.slice(0, 2), to: candidate.uci.slice(2, 4),
       promotion: Boolean(candidate.uci[4]), boardRect, orientation: visual.orientation,
       placement: visual.placement, confidence: visual.meanConfidence,
