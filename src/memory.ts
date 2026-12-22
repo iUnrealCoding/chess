@@ -75,11 +75,12 @@ export async function saveMemory(memory: AppMemory): Promise<void> {
 
 export function archiveGame(memory: AppMemory, game: ArchivedGame): AppMemory {
   const games = [...memory.games, game].slice(-MAX_GAMES);
-  const profile = { ...memory.profile, games: memory.profile.games + 1 };
-  if (game.result !== "*") {
+  const completed = game.result !== "*";
+  const profile = { ...memory.profile, games: memory.profile.games + (completed ? 1 : 0) };
+  if (completed) {
     profile.recentResults = [...profile.recentResults, game.aiScore].slice(-30);
   }
-  if (game.opening) {
+  if (completed && game.opening) {
     profile.preferredOpenings = { ...profile.preferredOpenings, [game.opening]: (profile.preferredOpenings[game.opening] ?? 0) + 1 };
   }
   return { ...memory, games, profile };
