@@ -6,6 +6,7 @@ import {emptyMemory,recordOpeningChoice,recordOpeningTrap} from "../src/memory";
 import {identifyOpening} from "../src/openings";
 describe("Maia3 model encoding",()=>{
  it("encodes eight board snapshots in the 64x96 model input",()=>{const x=encodeModelHistory(["e2e4","e7e5","g1f3"]);expect(x.board.fen()).toContain("b KQkq");expect(x.tokens).toHaveLength(6144);expect(x.currentTokens).toHaveLength(768);expect(tokenizeBoard(new Chess())).toHaveLength(768);expect(x.tokens.some(v=>v===1)).toBe(true);});
+ it("orders the retained eight history positions oldest first and current last",()=>{const x=encodeModelHistory(["e2e4","e7e5","g1f3","b8c6","f1b5","a7a6","b5a4","g8f6"]);expect(x.tokens[36*96+0*12+6]).toBe(1);expect(x.tokens[21*96+7*12+1]).toBe(1);expect(x.tokens[21*96+0*12+1]).toBe(0);});
  it("uses the source-destination policy index",()=>{const b=new Chess(),m=b.moves({verbose:true}).find(x=>x.from==="e2"&&x.to==="e4")!;expect(maiaMoveIndex(m,"w")).toBe(796);});
  it("mirrors black moves to the normalized white perspective",()=>{const b=new Chess();b.move("e4");const m=b.moves({verbose:true}).find(x=>x.from==="e7"&&x.to==="e5")!;expect(maiaMoveIndex(m,"b")).toBe(796);});
  it("maps promotions into the final 256 logits",()=>{const b=new Chess("7k/P7/8/8/8/8/8/7K w - - 0 1"),m=b.moves({verbose:true}).find(x=>x.from==="a7"&&x.to==="a8"&&x.promotion==="q")!;expect(maiaMoveIndex(m,"w")).toBe(4096);});
