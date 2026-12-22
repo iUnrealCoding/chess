@@ -44,13 +44,33 @@ export class Maia3Model{
  get isReady():boolean{return this.session!==null;}
  async loadCached():Promise<boolean>{if(this.session)return true;await removeLegacyCache();const blob=await readBlob();if(!blob)return false;if(blob.size!==MAIA3_MODEL_BYTES){await this.clearCachedModel();return false;}await this.loadBlob(blob);return true;}
  async downloadAndLoad(onProgress:DownloadProgress):Promise<void>{if(this.session)return;await removeLegacyCache();await this.loadBlob(await download(onProgress));}
+ private async validateSession(session:ort.InferenceSession):Promise<void>{
+  if(["tokens","history","elo_self","elo_oppo"].some(n=>!session.inputNames.includes(n)))throw new Error("Maia3 input signature mismatch.");
+  if(!session.outputNames.includes("logits_move")||!session.outputNames.includes("logits_value"))throw new Error("Maia3 policy/value outputs are missing.");
+  const state=encodeModelHistory([]);
+  const out=await session.run({
+   tokens:new ort.Tensor("float32",state.currentTokens,[1,64,12]),
+   history:new ort.Tensor("float32",state.tokens,[1,64,96]),
+   elo_self:new ort.Tensor("float32",new Float32Array([2100]),[1]),
+   elo_oppo:new ort.Tensor("float32",new Float32Array([1800]),[1])
+  });
+  const policy=out.logits_move,value=out.logits_value;
+  if(!policy||!value||policy.data.length!==4352||value.data.length!==3)throw new Error("Maia3 output tensor dimensions do not match the pinned model contract.");
+  if(!Array.from(policy.data as Float32Array).every(Number.isFinite)||!Array.from(value.data as Float32Array).every(Number.isFinite))throw new Error("Maia3 smoke inference returned non-finite values.");
+  if(!legalMaiaCandidates(state.board,policy.data as Float32Array).length)throw new Error("Maia3 smoke inference produced no legal opening moves.");
+ }
  private async loadBlob(blob:Blob):Promise<void>{
   if(this.session)return;if(this.loading){await this.loading;return;}
   this.loading=(async()=>{ort.env.wasm.wasmPaths=chrome.runtime.getURL("ort/");ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;const bytes=new Uint8Array(await blob.arrayBuffer());
-   try{this.session=await ort.InferenceSession.create(bytes,{executionProviders:["webgpu","wasm"],graphOptimizationLevel:"basic"});}
-   catch{this.session=await ort.InferenceSession.create(bytes,{executionProviders:["wasm"],graphOptimizationLevel:"basic"});}
-   if(["tokens","history","elo_self","elo_oppo"].some(n=>!this.session!.inputNames.includes(n)))throw new Error("Maia3 input signature mismatch.");
-   if(!this.session!.outputNames.includes("logits_move")||!this.session!.outputNames.includes("logits_value"))throw new Error("Maia3 policy/value outputs are missing.");
+   let gpuError:unknown;
+   try{
+    const gpu=await ort.InferenceSession.create(bytes,{executionProviders:["webgpu"],graphOptimizationLevel:"basic"});
+    try{await this.validateSession(gpu);this.session=gpu;return;}catch(error){gpuError=error;await gpu.release();}
+   }catch(error){gpuError=error;}
+   try{
+    const wasm=await ort.InferenceSession.create(bytes,{executionProviders:["wasm"],graphOptimizationLevel:"basic"});
+    await this.validateSession(wasm);this.session=wasm;
+   }catch(error){throw new Error("Maia3 failed its local inference smoke test. WebGPU: "+String(gpuError)+"; WASM: "+String(error));}
   })();
   try{await this.loading;}catch(e){this.session=null;throw e;}finally{this.loading=null;}
  }
