@@ -101,5 +101,5 @@ export class Maia3Model{
   const candidates=legalMaiaCandidates(state.board,policy.data as Float32Array,temperature),raw=Array.from((value.data as Float32Array).slice(0,3)),max=Math.max(...raw),exps=raw.map(x=>Math.exp(x-max)),sum=exps.reduce((a,b)=>a+b,0)||1;
   const [loss,draw,win]=exps.map(x=>x/sum);return {candidates,wdl:{win,draw,loss},entropy:normalizedPolicyEntropy(candidates)};
  }
- async clearCachedModel():Promise<void>{if(this.session){await this.session.release();this.session=null;this.provider=null;}const db=await openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(KEY);tx.objectStore(STORE).delete(LEGACY_KEY);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error??new Error("Could not remove model cache."));};});}
+ async clearCachedModel():Promise<void>{if(this.loading){try{await this.loading;}catch{}}if(this.session){await this.session.release();this.session=null;this.provider=null;}const db=await openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(KEY);tx.objectStore(STORE).delete(LEGACY_KEY);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error??new Error("Could not remove model cache."));};});}
 }
