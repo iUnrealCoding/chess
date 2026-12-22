@@ -1,7 +1,7 @@
 import { readFile, access, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 const dist=resolve("dist");
-const required=["manifest.json","background.js","sidepanel.html","board-reader.js","models/chess-tiles-v2.onnx","engine/stockfish-19-lite-single.js","engine/stockfish-19-lite-single.wasm","engine/Stockfish-COPYING.txt","engine/THIRD_PARTY_NOTICE.txt"];
+const required=["manifest.json","background.js","sidepanel.html","board-reader.js","models/chess-tiles-v2.onnx","models/FENSHOT-LICENSE.txt","engine/stockfish-19-lite-single.js","engine/stockfish-19-lite-single.wasm","engine/Stockfish-COPYING.txt","engine/THIRD_PARTY_NOTICE.txt"];
 for(const file of required){try{await access(resolve(dist,file));}catch{throw new Error("Production extension is missing required asset: "+file);}}
 const manifest=JSON.parse(await readFile(resolve(dist,"manifest.json"),"utf8"));
 if(manifest.manifest_version!==3||!manifest.side_panel?.default_path)throw new Error("Manifest V3 side panel entry is missing.");
