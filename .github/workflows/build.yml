@@ -30,6 +30,7 @@ jobs:
           retention-days: 14
 
   safari-ios-unsigned:
+    if: github.event_name == 'push'
     name: Build unsigned iOS Safari IPA
     runs-on: macos-15
     steps:
@@ -51,4 +52,4 @@ jobs:
           name: humanized-chess-ios-unsigned-ipa
           path: Humanized-Chess-iOS-unsigned.ipa
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
