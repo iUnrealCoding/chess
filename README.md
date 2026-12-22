@@ -78,3 +78,23 @@ See docs/FREE_ONLY_POLICY.md. The extension never uses paid inference providers,
 - If the model loads slowly or Chrome reports a WebGPU issue, the extension should fall back to its local WebAssembly execution provider. No cloud inference is used.
 - Keep enough free disk space for the 156 MB model and browser working storage. Chrome may impose a lower IndexedDB quota than the device's total free disk space.
 - Do not use this extension on third-party live chess sites. It has no content script or host permission for chess platforms; it is a standalone private-game board.
+
+
+## iPhone Safari build (unsigned sideload artifact)
+
+The iOS build is a separate Safari Web Extension wrapper around the same local chess application. The Chrome Manifest V3 side panel is converted to a Safari toolbar popup; the Chrome-only `sidePanel` API and background handler are omitted from the iOS manifest. The same Maia3 model, local ONNX Runtime, Stockfish analysis, PGN, clocks, settings and learning code are bundled.
+
+Requirements for the build: a macOS GitHub Actions runner with Xcode and Apple's `safari-web-extension-packager`. Run:
+
+```bash
+npm install
+npm test
+npm run build:safari
+bash scripts/build-safari-ios.sh
+```
+
+This creates `Humanized-Chess-iOS-unsigned.ipa` for the iOS device architecture. The GitHub Actions workflow publishes it as `humanized-chess-ios-unsigned-ipa`. It is deliberately built without an Apple signing identity or provisioning profile. **iOS will not install a truly unsigned IPA directly**: import it into your sideloading tool and let that tool sign it with your own Apple ID/developer identity. The resulting signed app may be subject to that tool's provisioning and refresh limits.
+
+After sideloading, open the Humanized Chess app once, then enable Humanized Chess in iPhone Settings > Apps > Safari > Extensions (the exact menu wording can vary by iOS version). Open Safari, tap the Extensions menu, and launch Humanized Chess. Download Maia3 once from inside the extension; the 156 MB model is stored locally. No paid inference or hosted compute is introduced.
+
+The IPA is a build artifact, not proof of device compatibility. Real iPhone testing is still required for Safari popup lifecycle, local model download/cache, WebGPU-to-WASM fallback, touch interaction, clocks while the popup is dismissed, and memory use on the target device.
