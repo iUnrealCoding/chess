@@ -25,7 +25,7 @@ export function encodeModelHistory(history:string[]):{board:Chess;tokens:Float32
 }
 export function maiaMoveIndex(move:Move,side:"w"|"b"):number{
  const u=side==="b"?mirrorUci(move.from+move.to+(move.promotion??"")):move.from+move.to+(move.promotion??"");
- if(move.promotion){const from=u.charCodeAt(0)-97,to=u.charCodeAt(2)-97,p=({q:0,r:1,b:2,n:3} as const)[move.promotion];return 4096+(from*8+to)*4+p;}
+ if(move.promotion){const from=u.charCodeAt(0)-97,to=u.charCodeAt(2)-97,promotion=move.promotion as "q"|"r"|"b"|"n";const index:Record<"q"|"r"|"b"|"n",number>={q:0,r:1,b:2,n:3};return 4096+(from*8+to)*4+index[promotion];}
  return squareIndex(u.slice(0,2))*64+squareIndex(u.slice(2,4));
 }
 export function legalMaiaCandidates(board:Chess,logits:Float32Array,temperature=1):MaiaCandidate[]{
