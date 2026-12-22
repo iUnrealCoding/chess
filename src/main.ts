@@ -110,7 +110,7 @@ function render() {
     void saveSettings(settingsSnapshot());
   });
   document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; void saveSettings(settingsSnapshot()); });
-  document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; clock.active=game.turn(); lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (!game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
+  document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; game.header("White",humanSide==="w"?"You":"Humanized Chess AI"); game.header("Black",humanSide==="b"?"You":"Humanized Chess AI"); clock.active=game.turn(); lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
   document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { timeControlName=(event.target as HTMLSelectElement).value; void saveSettings(settingsSnapshot()); });
   document.querySelector("#new-game")!.addEventListener("click", newGame);
   document.querySelector("#undo")!.addEventListener("click", undo);
@@ -140,12 +140,12 @@ function onSquare(square: string) {
     }
   }
   const piece = game.get(square as never);
-  selected = piece?.color==="w" ? square : null;
+  selected = piece?.color===humanSide ? square : null;
   render();
 }
 
 async function aiMove() {
-  if (game.isGameOver() || flaggedSide) return;
+  if (!isPrivateGame || game.isGameOver() || flaggedSide) return;
   busy=true;
   const aiSide=game.turn();
   if (aiSide===humanSide) { busy=false; return; }
@@ -189,13 +189,15 @@ async function finishGame() {
   const opening=identifyOpening(pgn);
   const verbose=game.history({ verbose:true });
   const userMoves=verbose.filter(move=>move.color===humanSide);
+  const aiSide=humanSide==="w"?"b":"w";
+  const aiScore=result==="1/2-1/2"?0.5:result==="*"?0:(result==="1-0"?(aiSide==="w"?1:0):(aiSide==="b"?1:0));
   const observations={
     userCaptures:userMoves.filter(move=>Boolean(move.captured)).length,
     userChecks:userMoves.filter(move=>move.san.includes("+")||move.san.includes("#")).length,
     userEarlyQueenMoves:userMoves.filter((move,index)=>move.piece==="q"&&index<5).length,
     userCastles:userMoves.filter(move=>move.flags.includes("k")||move.flags.includes("q")).length,
     aiStyle:result==="*" ? undefined : derivePersonality(memory.profile,style).style,
-    aiResult:result==="0-1"?1:result==="1-0"?0:0.5
+    aiResult:aiScore
   };
   memory.profile=learnFromGame(memory.profile,observations);
   memory=archiveGame(memory,{
@@ -203,6 +205,7 @@ async function finishGame() {
     playedAt:new Date().toISOString(),
     pgn,
     result,
+    aiScore,
     opponentElo:elo,
     style,
     opening:opening.name,
