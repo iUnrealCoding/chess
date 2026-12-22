@@ -12,6 +12,7 @@ A local-first Chromium Manifest V3 side-panel extension for private chess games,
 - Position-complexity and clock-aware engine search budgets.
 - Bullet, blitz, rapid and classical time controls.
 - PGN import/export, recent-game archive and local memory export.
+- Match-based performance estimation with sample-size and uncertainty reporting.
 - No third-party live-game inspection, overlays, move injection or online-game assistance.
 
 ## Development
@@ -44,12 +45,13 @@ The extension runs locally. Game archives and opponent profiles use `chrome.stor
 - Human decision policy with an evaluation-loss safety gate.
 - Strategic plan recognition and personality model.
 - Adaptive clock budget and local game memory.
+- Match calibration helpers that estimate performance from rated game results.
 
-See [Human Play Model](docs/HUMAN_PLAY_MODEL.md) for design principles and the next research milestones.
+See [Human Play Model](docs/HUMAN_PLAY_MODEL.md), [Behavior Design](docs/BEHAVIOR_DESIGN.md), and [Validation](docs/VALIDATION.md).
 
 ## Rating calibration
 
-The UCI Elo limiter is a starting control, not a certified human rating. Actual playing strength depends on time control, hardware, engine build, and the rating pool. The 2200 ceiling is a product configuration cap; it must be calibrated through repeatable match batches before any claim of measured 2200 strength is made.
+The UCI Elo limiter is a starting control, not a certified human rating. Actual playing strength depends on time control, hardware, engine build, and the rating pool. The 2200 ceiling is a product configuration cap; it must be calibrated through repeatable, color-balanced match batches. Calibration output includes sample size and a rough uncertainty interval. Do not equate the UCI_Elo option with a measured human rating.
 
 ## Licensing
 
