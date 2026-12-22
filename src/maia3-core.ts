@@ -44,15 +44,17 @@ export function normalizedPolicyEntropy(items:MaiaCandidate[]):number{
  if(items.length<=1)return 0;const h=-items.reduce((a,x)=>x.probability>0?a+x.probability*Math.log(x.probability):a,0);
  return Math.max(0,Math.min(1,h/Math.log(items.length)));
 }
-export type ThinkContext={timeControl:"bullet"|"blitz"|"rapid"|"classical";remainingMs:number;incrementMs:number;fullMove:number;policyEntropy:number;topProbability:number;legalMoves:number;inCheck:boolean;openingKnown:boolean;previousThinkMs:number[];fatigue:number;tiltMovesRemaining:number};
+export type ThinkContext={timeControl:"bullet"|"blitz"|"rapid"|"classical";baseTimeMs:number;remainingMs:number;opponentRemainingMs:number;incrementMs:number;fullMove:number;policyEntropy:number;topProbability:number;legalMoves:number;inCheck:boolean;openingKnown:boolean;previousThinkMs:number[];fatigue:number;tiltMovesRemaining:number};
 export function buildThinkTimeDistribution(c:ThinkContext):number[]{
  const max=Math.max(0,Math.floor(c.remainingMs/1000));if(max===0)return [1];
  const scramble=c.remainingMs<=30000;
- const base=c.timeControl==="bullet"?0.55:c.timeControl==="blitz"?3.8:c.timeControl==="rapid"?8:17;
+ const scale=Math.max(.7,Math.min(1.35,Math.sqrt(Math.max(60000,c.baseTimeMs)/180000)));
+ const base=(c.timeControl==="bullet"?0.55:c.timeControl==="blitz"?3.8:c.timeControl==="rapid"?8:17)*scale;
  const complexity=Math.max(.65,Math.min(2.4,.65+c.policyEntropy*1.25+Math.min(.5,c.legalMoves/60)+(c.inCheck?0.45:0)));
  const openingFast=c.fullMove<=12&&c.openingKnown&&c.topProbability>=.62,forced=c.legalMoves<=1;
  let mean=forced?0.25:openingFast?0.65:base*complexity;
  if(c.tiltMovesRemaining>0)mean*=.88;
+ if(c.opponentRemainingMs<=30000)mean*=1.08;
  mean*=1+Math.max(0,Math.min(1,c.fatigue))*.18;
  if(c.previousThinkMs.length){const recent=c.previousThinkMs.slice(-5).reduce((a,b)=>a+b,0)/Math.min(5,c.previousThinkMs.length);mean=.82*mean+.18*Math.max(.2,recent/1000);}
  if(scramble){const fraction=c.timeControl==="blitz" ? 0.16 : c.timeControl==="bullet" ? 0.12 : c.timeControl==="rapid" ? 0.10 : 0.08;mean=Math.max(.1,Math.min(max,(c.remainingMs/1000+c.incrementMs/1000)*fraction));}
