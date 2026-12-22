@@ -6,13 +6,15 @@
   "scripts": {
     "engine:copy": "node scripts/copy-engine.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "npm run engine:copy && npm run typecheck && vite build && node scripts/verify-dist.mjs",
+    "build": "npm run engine:copy && npm run runtime:copy && npm run typecheck && vite build && node scripts/verify-dist.mjs",
     "dev": "vite",
-    "test": "vitest run"
+    "test": "vitest run",
+    "runtime:copy": "node scripts/copy-onnxruntime.mjs"
   },
   "dependencies": {
     "chess.js": "1.4.0",
-    "stockfish": "19.0.2"
+    "stockfish": "19.0.2",
+    "onnxruntime-web": "1.31.1"
   },
   "devDependencies": {
     "@types/chrome": "0.0.316",

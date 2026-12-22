@@ -5,7 +5,10 @@
   "version": "0.1.0",
   "minimum_chrome_version": "114",
   "description": "A local chess opponent with adaptive human-style decisions, local learning and a 2200 Elo configuration ceiling.",
-  "permissions": ["storage", "sidePanel"],
+  "permissions": [
+    "storage",
+    "sidePanel"
+  ],
   "background": {
     "service_worker": "background.js",
     "type": "module"
@@ -15,5 +18,13 @@
   },
   "side_panel": {
     "default_path": "sidepanel.html"
+  },
+  "host_permissions": [
+    "https://huggingface.co/*",
+    "https://*.xethub.hf.co/*",
+    "https://cdn-lfs.huggingface.co/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   }
 }

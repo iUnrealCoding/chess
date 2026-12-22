@@ -84,13 +84,14 @@ export function exportGamesAsJson(memory: AppMemory): string {
 
 export type AppSettings = {
   elo: number;
+  opponentElo: number;
   style: "adaptive" | "attacking" | "positional" | "technical" | "universal";
   humanSide: "w" | "b";
   timeControlName: "bullet" | "blitz" | "rapid" | "classical";
 };
 
 export function defaultSettings(): AppSettings {
-  return { elo:1800, style:"adaptive", humanSide:"w", timeControlName:"rapid" };
+  return { elo:1800, opponentElo:1800, style:"adaptive", humanSide:"w", timeControlName:"rapid" };
 }
 
 export async function loadSettings(): Promise<AppSettings> {
@@ -101,6 +102,7 @@ export async function loadSettings(): Promise<AppSettings> {
   const styles=["adaptive","attacking","positional","technical","universal"];
   return {
     elo:Number.isFinite(savedElo)?Math.max(1400,Math.min(2200,savedElo)):defaults.elo,
+    opponentElo:Number.isFinite(Number(value?.opponentElo))?Math.max(600,Math.min(2800,Number(value?.opponentElo))):defaults.opponentElo,
     style:styles.includes(value?.style ?? "") ? value!.style! : defaults.style,
     humanSide:value?.humanSide === "b" ? "b" : "w",
     timeControlName:value?.timeControlName && value.timeControlName in {bullet:1,blitz:1,rapid:1,classical:1}

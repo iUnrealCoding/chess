@@ -15,7 +15,6 @@ export class ChessEngine {
   private rejectUciReady!: (error: Error) => void;
   private readyWaiters: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
   private pending: PendingSearch | null = null;
-  private elo = 1800;
   private disposed = false;
   private failure: Error | null = null;
 
@@ -80,15 +79,14 @@ export class ChessEngine {
     });
   }
 
-  async configure(elo: number): Promise<void> {
+  async configure(_elo: number): Promise<void> {
     await this.uciReady;
     if (this.failure) throw this.failure;
     if (this.disposed) throw new Error("Chess engine has been disposed.");
-    this.elo = Math.max(1400, Math.min(2200, Math.round(elo)));
     this.worker.postMessage("setoption name Threads value 1");
     this.worker.postMessage("setoption name Hash value 64");
-    this.worker.postMessage("setoption name UCI_LimitStrength value true");
-    this.worker.postMessage(`setoption name UCI_Elo value ${this.elo}`);
+    // Stockfish is reserved for explicit analysis only; it never selects AI moves.
+    // Do not set UCI_LimitStrength or UCI_Elo.
     await this.waitForReady();
   }
 
