@@ -50,6 +50,16 @@ describe("strength calibration", () => {
     expect(estimate?.colorBalanced).toBe(false);
   });
 
+  it("keeps a finite uncertainty interval for a perfect finite sample", () => {
+    const estimate=estimateStrength(Array.from({length:100},(_,index)=>({
+      opponentElo:1800,aiColor:index%2===0?"w" as const:"b" as const,result:"win" as const
+    })));
+    expect(Number.isFinite(estimate?.standardError)).toBe(true);
+    expect(estimate?.standardError).toBeGreaterThan(0);
+    expect(Number.isFinite(estimate?.lower95)).toBe(true);
+    expect(Number.isFinite(estimate?.upper95)).toBe(true);
+  });
+
   it("ignores invalid rating records", () => {
     const estimate = estimateStrength([
       { opponentElo: 1800, result: "win" },
