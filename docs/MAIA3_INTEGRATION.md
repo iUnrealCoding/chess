@@ -14,7 +14,7 @@ Maia3-79M is the primary move policy. The extension runs the 78.9M-parameter FP1
 - Rating inputs: AI target and opponent rating use the Lichess rating scale.
 - Sampling: temperature-scaled policy probabilities and nucleus sampling. Style, tilt, fatigue and time pressure adjust sampling temperature; these are behavioral controls, not random move noise. The distribution is not yet empirically calibrated against 2100-rated ACPL or WDL targets.
 - Value output: Maia's [loss, draw, win] probabilities for the side to move. It is not treated as an engine evaluation.
-- Think time: a local policy uses policy entropy, legal-move count, check status, time control, base time, both live clocks, increment, previous think-time history, opening familiarity, fatigue and scramble reserve. The published ONNX conversion drops the ponder/timing head, so think time is not claimed to be a native Maia3 head.
+- Think time: a local policy uses policy entropy, legal-move count, check status, time control, base time, both live clocks, increment, previous think-time history, opening familiarity, fatigue and scramble reserve. The published ONNX conversion drops the ponder/timing head, so think time is not claimed to be a native Maia3 head. The sampled time is a maximum compute budget for adaptive Maia lookahead, not a fixed wait; the AI moves as soon as its available model work is complete.
 - Optional safety check: only after a substantial think, Maia's own value head may check a small number of candidate successor positions. Stockfish is not involved in move selection.
 
 ## Download and runtime

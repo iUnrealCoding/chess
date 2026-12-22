@@ -91,7 +91,7 @@ export type AppSettings = {
 };
 
 export function defaultSettings(): AppSettings {
-  return { elo:1800, opponentElo:1800, style:"adaptive", humanSide:"w", timeControlName:"rapid" };
+  return { elo:2100, opponentElo:1800, style:"adaptive", humanSide:"w", timeControlName:"rapid" };
 }
 
 export async function loadSettings(): Promise<AppSettings> {
