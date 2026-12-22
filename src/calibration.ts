@@ -17,6 +17,7 @@ export type StrengthEstimate = {
   lower95: number;
   upper95: number;
   reliable: boolean;
+  colorBalanced: boolean;
 };
 
 const MIN_GAMES_FOR_SIGNAL = 100;
@@ -52,6 +53,11 @@ export function estimateStrength(games: RatedGame[], timeControl?: string): Stre
   const standardError = Math.round(400 / (Math.LN10 * Math.max(0.01, scoreRate * (1 - scoreRate)))
     * Math.sqrt(variance / valid.length));
   const margin = 1.96 * standardError;
+  const whiteGames=valid.filter(game=>game.aiColor==="w").length;
+  const blackGames=valid.filter(game=>game.aiColor==="b").length;
+  const colorBalanced=valid.every(game=>game.aiColor==="w"||game.aiColor==="b")
+    && Math.min(whiteGames,blackGames)>=30
+    && Math.abs(whiteGames-blackGames)<=Math.max(20,valid.length*0.25);
 
   return {
     games: valid.length,
@@ -60,7 +66,8 @@ export function estimateStrength(games: RatedGame[], timeControl?: string): Stre
     standardError,
     lower95: Math.round(estimatedElo - margin),
     upper95: Math.round(estimatedElo + margin),
-    reliable: valid.length >= MIN_GAMES_FOR_SIGNAL
+    reliable: valid.length >= MIN_GAMES_FOR_SIGNAL && colorBalanced,
+    colorBalanced
   };
 }
 
