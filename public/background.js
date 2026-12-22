@@ -139,12 +139,13 @@ async function processTick() {
         pieceCount: result.pieceCount, status: "live", updatedAt: Date.now(),
         boardRect: result.boardRect, orientation: result.orientation,
         meanConfidence: result.confidence, minConfidence: result.minConfidence,
-        source: "visual", historyUci: result.historyUci, initialFen: result.initialFen,
+        source: "visual", playerColor: result.playerColor,
+        historyUci: result.historyUci, initialFen: result.initialFen,
         historyComplete: result.historyComplete, historyMessage: result.historyMessage,
         message: result.turnConfirmed === false ? result.message : undefined
       }});
     }
-    if (!result || ["unreadable", "resync", "game-over", "safety-stop", "no-move", "error"].includes(result.status)) {
+    if (!result || ["unreadable", "resync", "game-over", "safety-stop", "no-move", "color-changed", "error"].includes(result.status)) {
       await stopAutoPlay(result?.message || "The board could not be tracked safely.");
       return;
     }
