@@ -18,6 +18,7 @@ const maia = new Maia3Model();
 let game = new Chess();
 let selected: string | null = null;
 let busy = false;
+let aiError = false;
 let gameGeneration = 0;
 let elo = 2100;
 let opponentElo = 1800;
@@ -126,14 +127,14 @@ function render() {
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
     <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
     <section class="clocks"><div class="clock-card ${clock.active===humanSide?"active":""}"><small>YOU · ${humanSide==="w"?"WHITE":"BLACK"}</small><strong id="white-clock">${formatTime(humanSide==="w"?clock.whiteMs:clock.blackMs)}</strong></div><div class="clock-card ${clock.active!==humanSide && clock.active!==null?"active":""}"><small>AI · ${humanSide==="w"?"BLACK":"WHITE"}</small><strong id="black-clock">${formatTime(humanSide==="w"?clock.blackMs:clock.whiteMs)}</strong></div></section>
-    <section class="panel maia-panel"><div class="panel-title">Primary move model · Maia3 79M</div><div id="maia-status" class="analysis">${escapeHtml(maiaStatus)}</div><div class="model-progress"><div id="maia-progress" style="width:${maiaProgress}%"></div></div><div class="actions"><button id="maia-download" class="primary" ${maiaBusy||maia.isReady?"disabled":""}>${maia.isReady?"Maia3 loaded locally":maiaBusy?"Preparing Maia3…":"Download Maia3 79M · 156 MB"}</button><button id="maia-remove" ${maiaBusy?"disabled":""}>Remove cached model</button>${maiaBusy?'<button id="maia-cancel">Cancel download</button>':""}</div><div class="muted">Free-only lock: ${FREE_ONLY_RULES.enabled?"ACTIVE":"BLOCKED"}. No paid inference, API keys, subscriptions, trials or hosted compute. The only network action is this optional public model download. It uses about 156 MB of data; your internet provider may charge for data usage.</div></section>\n    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
+    <section class="panel maia-panel"><div class="panel-title">Primary move model · Maia3 79M</div><div id="maia-status" class="analysis">${escapeHtml(maiaStatus)}</div><div class="model-progress"><div id="maia-progress" style="width:${maiaProgress}%"></div></div><div class="actions"><button id="maia-download" class="primary" ${maiaBusy||maia.isReady?"disabled":""}>${maia.isReady?"Maia3 loaded locally":maiaBusy?"Preparing Maia3…":"Download Maia3 79M · 156 MB"}</button>${!maiaBusy&&!maia.isReady?'<button id="maia-load-cache">Load cached model</button>':""}<button id="maia-remove" ${maiaBusy?"disabled":""}>Remove cached model</button>${maiaBusy?'<button id="maia-cancel">Cancel download</button>':""}</div><div class="muted">Free-only lock: ${FREE_ONLY_RULES.enabled?"ACTIVE":"BLOCKED"}. No paid inference, API keys, subscriptions, trials or hosted compute. The only network action is this optional public model download. It uses about 156 MB of data; your internet provider may charge for data usage.</div></section>\n    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
     <section class="board" aria-label="Chessboard">${renderBoard()}</section>
     <section class="controls">
       <label>AI rating · Lichess <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>\n      <label>Opponent rating · Lichess <input id="opponent-elo" type="number" min="600" max="2800" step="25" value="${opponentElo}"></label>
       <label>Your colour<select id="human-side" ${isPrivateGame && gameStarted ? "disabled" : ""}><option value="w">White</option><option value="b">Black</option></select></label>
       <label>Playing identity<select id="style"><option value="adaptive">Adaptive</option><option value="universal">Universal</option><option value="attacking">Attacking</option><option value="positional">Positional</option><option value="technical">Technical</option></select></label>
       <label>Time control<select id="time-control" ${isPrivateGame && gameStarted && game.history().length>0 ? "disabled" : ""}><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
-      <div class="actions"><button id="new-game" class="primary">New game</button><button id="undo">Undo turn</button><button id="resign">Resign</button><button id="offer-draw">Offer draw</button><button id="analyse">Analyse</button></div>
+      <div class="actions"><button id="new-game" class="primary">New game</button>${aiError&&maia.isReady?'<button id="retry-ai" class="primary">Retry AI move</button>':""}<button id="undo">Undo turn</button><button id="resign">Resign</button><button id="offer-draw">Offer draw</button><button id="analyse">Analyse</button></div>
       <div class="actions"><button id="export-pgn">Export PGN</button><button id="import-pgn">Import PGN</button><button id="export-memory">Export memory</button><button id="reset-learning">Reset learning</button></div>
       <input id="pgn-file" type="file" accept=".pgn,.txt,text/plain" hidden>
     </section>
@@ -165,6 +166,8 @@ function render() {
   document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy || (isPrivateGame && gameStarted)) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; game.header("White",humanSide==="w"?"You":"Humanized Chess AI"); game.header("Black",humanSide==="b"?"You":"Humanized Chess AI"); clock.active=gameStarted?game.turn():null; lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (gameStarted && isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
   document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { if (busy || (isPrivateGame && gameStarted)) { (event.target as HTMLSelectElement).value=timeControlName; return; } timeControlName=(event.target as HTMLSelectElement).value; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=gameStarted?game.turn():null; lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); });
   document.querySelector("#maia-download")!.addEventListener("click", () => void downloadMaiaModel());
+  document.querySelector("#maia-load-cache")?.addEventListener("click", () => void loadCachedMaiaModel());
+  document.querySelector("#retry-ai")?.addEventListener("click", retryAiMove);
   document.querySelector("#maia-cancel")?.addEventListener("click", cancelMaiaDownload);
   document.querySelector("#maia-remove")?.addEventListener("click", () => void removeMaiaModel());
   document.querySelector("#new-game")!.addEventListener("click", newGame);
@@ -250,6 +253,7 @@ async function verifyCandidateWithMaia(historyUci:string[],candidate:{uci:string
 
 async function aiMove() {
   if (!isPrivateGame || !gameStarted || game.isGameOver() || flaggedSide || resignedSide || drawAgreed) return;
+  aiError=false;
   if (!maia.isReady) { lastAnalysis="Maia3 79M is not loaded. Download the model before starting a game."; render(); return; }
   busy=true;
   const generation=gameGeneration;
@@ -359,8 +363,20 @@ async function aiMove() {
       lastAnalysis="Maia3 79M selected "+uci+" at "+elo+" Lichess rating versus "+opponentElo+". Policy probability "+(chosen.probability*100).toFixed(1)+"%; W/D/L "+(prediction.wdl.win*100).toFixed(0)+"/"+(prediction.wdl.draw*100).toFixed(0)+"/"+(prediction.wdl.loss*100).toFixed(0)+". Compute budget "+thinkSeconds+"s; actual model work "+Math.round((Date.now()-decisionStarted)/1000)+"s. "+explanation;
       if(tiltMovesRemaining>0)tiltMovesRemaining=Math.max(0,tiltMovesRemaining-1);
     }else{lastAnalysis="Maia3 returned no legal move. Restart the private game and check the local model cache.";clock.active=null;}
-  }catch(error){if(generation===gameGeneration){lastAnalysis="Maia3 error: "+String(error)+". The game is paused safely; retry by starting a new game after checking the model.";clock.active=null;}}
+  }catch(error){if(generation===gameGeneration){tickClock();if(!flaggedSide&&!game.isGameOver()){aiError=true;lastAnalysis="Maia3 error: "+String(error)+". The clock is paused safely. Retry the AI move or reload the cached model.";clock.active=null;}}}
   finally{busy=false;if(game.isGameOver())await finishGame();render();}
+}
+
+async function loadCachedMaiaModel(){
+  if(maiaBusy||maia.isReady)return;
+  maiaBusy=true;maiaStatus="Loading the cached Maia3 model locally…";render();
+  try{const ready=await maia.loadCached();maiaStatus=ready?"Maia3 79M loaded from local cache. Inference is offline.":"No valid local model cache was found. Download Maia3 to enable play.";
+  }catch(error){maiaStatus="Cached model could not be loaded: "+String(error);}
+  finally{maiaBusy=false;render();}
+}
+function retryAiMove(){
+  if(!aiError||busy||!maia.isReady||!isPrivateGame||!gameStarted||game.isGameOver()||flaggedSide||game.turn()===humanSide)return;
+  aiError=false;clock.active=game.turn();lastClockTick=Date.now();lastAnalysis="Retrying the AI move with the local Maia3 model…";render();void aiMove();
 }
 
 async function downloadMaiaModel() {
@@ -442,7 +458,7 @@ async function finishGame() {
 function newGame() {
   if(busy){lastAnalysis="Wait for the current AI or analysis operation to finish before starting another game.";render();return;}
   gameGeneration++;
-  tiltMovesRemaining=0;lastAiEvalCp=null;lastAiOpeningChoice=null;thinkTimesMs=[];gameDayTemperature=.96+Math.random()*.1;
+  aiError=false;tiltMovesRemaining=0;lastAiEvalCp=null;lastAiOpeningChoice=null;thinkTimesMs=[];gameDayTemperature=.96+Math.random()*.1;
   if (!maia.isReady) { lastAnalysis="Download Maia3 79M first. The model is required for local AI play."; render(); return; }
   if (isPrivateGame && game.history().length && !archived) void finishGame();
   game=new Chess();
@@ -488,7 +504,7 @@ function undo() {
   if (plies>=2) game.undo();
   selected=null;
   evalScoreCp=null; evalMate=null;
-  flaggedSide=null;resignedSide=null;drawAgreed=false;drawOfferPending=false;
+  flaggedSide=null;resignedSide=null;drawAgreed=false;drawOfferPending=false;aiError=false;
   archived=false;
   clock=restoreClockAfterUndo(clockHistory,plies,TIME_CONTROLS[timeControlName],gameStarted&&isPrivateGame?game.turn():null);
   lastClockTick=Date.now();
