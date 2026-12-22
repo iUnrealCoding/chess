@@ -19,6 +19,7 @@ export type AppMemory = {
 };
 
 const STORAGE_KEY = "humanizedChess.memory.v1";
+const SETTINGS_KEY = "humanizedChess.settings.v1";
 const MAX_GAMES = 150;
 
 export function emptyMemory(): AppMemory {
@@ -63,4 +64,32 @@ export function archiveGame(memory: AppMemory, game: ArchivedGame): AppMemory {
 
 export function exportGamesAsJson(memory: AppMemory): string {
   return JSON.stringify({ exportedAt: new Date().toISOString(), ...memory }, null, 2);
+}
+
+export type AppSettings = {
+  elo: number;
+  style: "adaptive" | "attacking" | "positional" | "technical" | "universal";
+  humanSide: "w" | "b";
+  timeControlName: "bullet" | "blitz" | "rapid" | "classical";
+};
+
+export function defaultSettings(): AppSettings {
+  return { elo:1800, style:"adaptive", humanSide:"w", timeControlName:"rapid" };
+}
+
+export async function loadSettings(): Promise<AppSettings> {
+  const stored=await chrome.storage.local.get(SETTINGS_KEY);
+  const value=stored[SETTINGS_KEY] as Partial<AppSettings> | undefined;
+  const defaults=defaultSettings();
+  return {
+    elo:Math.max(1400,Math.min(2200,Number(value?.elo ?? defaults.elo))),
+    style:value?.style ?? defaults.style,
+    humanSide:value?.humanSide === "b" ? "b" : "w",
+    timeControlName:value?.timeControlName && value.timeControlName in {bullet:1,blitz:1,rapid:1,classical:1}
+      ? value.timeControlName : defaults.timeControlName
+  };
+}
+
+export async function saveSettings(settings: AppSettings): Promise<void> {
+  await chrome.storage.local.set({ [SETTINGS_KEY]:settings });
 }
