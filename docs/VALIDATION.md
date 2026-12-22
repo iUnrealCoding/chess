@@ -68,3 +68,4 @@ The automated CI build cannot prove that the ONNX checkpoint executes correctly 
 8. Close and reopen Chrome; verify settings and the model cache persist.
 
 Do not treat CI green status as a substitute for this browser/model smoke test. No browser runtime test is claimed until this record exists.
+NaN
