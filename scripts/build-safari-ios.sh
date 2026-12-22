@@ -22,7 +22,7 @@ SCHEME="$(xcodebuild -list -json -project "$PROJECT" | node -e 'let s="";process
 echo "Building scheme: $SCHEME"
 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
   -destination "generic/platform=iOS" -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-  IPHONEOS_DEPLOYMENT_TARGET=15.4 build
+  IPHONEOS_DEPLOYMENT_TARGET=17.0 build
 
 APP="$(find "$DERIVED/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -print -quit)"
 if [[ -z "$APP" ]]; then echo "Xcode did not produce an iOS app bundle." >&2; exit 1; fi
