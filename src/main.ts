@@ -114,7 +114,7 @@ function render() {
       </div>
       <div class="muted">${calibrationEstimate?.reliable ? "Preliminary estimate available. Use more color-balanced games for a tighter interval." : "A preliminary signal requires at least 100 rated games at this time control. The UCI strength setting is not a measured rating."}</div>
     </section>
-    <section class="panel"><div class="panel-title">Recent games</div>${recentGames.length ? recentGames.map(item=>`<div class="game-row"><div><b>${escapeHtml(item.opening || "Unclassified")}</b><small>${new Date(item.playedAt).toLocaleDateString()} · ${item.plies} plies</small></div><strong>${item.result}</strong><button data-load-game="${escapeHtml(item.id)}">Load</button></div>`).join("") : '<div class="muted">Completed games will be saved locally on this device.</div>'}</section>
+    <section class="panel"><div class="panel-title">Recent games</div>${recentGames.length ? recentGames.map(item=>`<div class="game-row"><div><b>${escapeHtml(item.opening || "Unclassified")}</b><small>${new Date(item.playedAt).toLocaleDateString()} · ${item.timeControl} · ${item.plies} plies</small></div><strong>${item.result}</strong><button data-load-game="${escapeHtml(item.id)}">Load</button></div>`).join("") : '<div class="muted">Completed games will be saved locally on this device.</div>'}</section>
     <footer>AI opponent · Local processing · Maximum configured strength 2200 Elo</footer>`;
   (document.querySelector("#style") as HTMLSelectElement).value = style;
   (document.querySelector("#human-side") as HTMLSelectElement).value = humanSide;
@@ -226,13 +226,15 @@ async function finishGame() {
     result,
     aiScore,
     engineTargetElo:elo,
+    humanSide,
+    timeControl:timeControlName,
     style,
     opening:opening.name,
     plies:verbose.length,
     notes:[`Opening: ${opening.name}`,`Observed ${observations.userCaptures} captures by ${humanSide==="w"?"White":"Black"}`]
   });
   await saveMemory(memory);
-  lastAnalysis=`Game archived. Result ${result}. Opening: ${opening.name}. Opponent profile updated gradually from observed play.`;
+  if (game.pgn()===pgn) lastAnalysis=`Game archived. Result ${result}. Opening: ${opening.name}. Opponent profile updated gradually from observed play.`;
 }
 
 function newGame() {
