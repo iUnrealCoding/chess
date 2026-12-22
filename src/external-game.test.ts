@@ -12,6 +12,17 @@ describe("ExternalGameTracker", () => {
     expect(move.transition).toBe("single-move");
     expect(move.lastMoveUci).toBe("e2e4");
     expect(move.session.historyUci).toEqual(["e2e4"]);
+    expect(move.session.currentFen).toContain(" b KQkq e3 ");
+  });
+
+  it("preserves castling rights through a tracked castle", () => {
+    const tracker = new ExternalGameTracker();
+    const start = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
+    tracker.observe(4, "https://castle.test", start);
+    const result = tracker.observe(4, "https://castle.test", "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1");
+    expect(result.transition).toBe("single-move");
+    expect(result.lastMoveUci).toBe("e1g1");
+    expect(result.session.currentFen).toContain(" b kq ");
   });
 
   it("keeps games isolated by tab and origin", () => {
