@@ -16,6 +16,20 @@ describe("ExternalGameTracker", () => {
     expect(move.session.currentFen).toContain(" b KQkq - ");
   });
 
+  it("does not truncate history while keeping the original starting FEN", () => {
+    const tracker = new ExternalGameTracker();
+    const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    tracker.restore([{
+      tabId: 20, origin: "https://long.test", initialFen: start, currentFen: start,
+      historyUci: Array.from({ length: 256 }, () => "a2a3"), lastPlacement: start.split(" ")[0],
+      updatedAt: Date.now(), historyComplete: false, status: "tracking", message: "test"
+    }]);
+    const next = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const result = tracker.observe(20, "https://long.test", next);
+    expect(result.transition).toBe("single-move");
+    expect(result.session.historyUci).toHaveLength(257);
+  });
+
   it("does not mistake a legal knight cycle back to the initial layout for a new game", () => {
     const tracker = new ExternalGameTracker();
     const game = new Chess();
