@@ -244,7 +244,7 @@ async function aiMove() {
       baseTimeMs:TIME_CONTROLS[timeControlName].initialMs,remainingMs:remainingBeforeThink,opponentRemainingMs:opponentRemaining,incrementMs:clock.incrementMs,fullMove:moveNumber,
       policyEntropy:prediction.entropy,topProbability:prediction.candidates[0]?.probability??0,
       legalMoves:prediction.candidates.length,inCheck:game.isCheck(),
-      openingKnown:opening.name!=="Unknown",previousThinkMs:thinkTimesMs,
+      openingKnown:opening.ec!=="",previousThinkMs:thinkTimesMs,
       fatigue,tiltMovesRemaining
     });
     const thinkSeconds=sampleThinkSeconds(distribution);

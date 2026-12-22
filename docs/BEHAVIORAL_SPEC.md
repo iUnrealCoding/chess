@@ -1,21 +1,19 @@
 # Behavioral model and practical chess specification
 
-## Three-head model
+## Active gameplay model
 
-The training implementation in `training/behavioral_model.py` is a shared history transformer with synchronized policy, WDL and think-time heads. Inputs include the board, all retained move history, both ratings, base time, increment, both live clocks, previous think-time observations and side to move. The trainer keeps opening positions and low-clock plies. Human PGN moves are the sole policy labels. Stockfish is not imported by the training code.
+Maia3-79M is the active move selector in the browser extension. It provides a legal-masked 4,352-label move policy and a WDL value head. The extension samples from Maia's policy distribution. In sufficiently complex positions, Maia's own successor predictions can be used for bounded verification after the sampled think budget permits it. Stockfish is reserved for explicit user-requested analysis and is not used to select gameplay moves.
 
-The 4096-label policy is a from/to action space; runtime must mask illegal moves and promotion variants. WDL is conditioned on player ratings and clocks. The time head predicts integer seconds; inference masks bins beyond the remaining clock. Because PGN clock comments are incomplete and do not always identify elapsed time, the think head is trained only on trusted elapsed-time labels. Missing labels are masked, not fabricated.
+The local clock controller uses time control, base time, increment, both live clocks, previous AI think-time observations, policy entropy, legal-move count, check status, opening recognition, fatigue, day-to-day style variation and bounded tilt state. These fields are not native inputs to the published Maia3 export.
 
-## Runtime policy and safety
+## Experimental three-head trainer
 
-`src/behavioral.ts` defines the runtime contract, calibrated stochastic sampler, per-second think distribution, scramble budget and bounded tilt/fatigue modifiers. The sampler uses calibrated temperature and an explicit centipawn loss ceiling. Tactical necessity and unique defenses remain hard constraints. It does not inject arbitrary blunders, weaken engine search, or add fixed delays.
+`training/behavioral_model.py` is an experimental training scaffold, not the active browser model. It defines policy, WDL and whole-second think-time heads, but no trained checkpoint is included or loaded by the extension. Its 4,096-label from/to policy encoding does not yet match Maia's 4,352 promotion-aware action mapping. Its architecture, action encoding, clock supervision, dataset provenance, export and browser inference parity require further work before deployment.
 
-A trained checkpoint is not included until a licensed human dataset is supplied and held-out calibration is complete. The current extension can use the typed `HumanModel` adapter when a browser inference backend is added. Until then the existing heuristic/Stockfish hybrid remains the active player and must not be described as neural behavioral cloning.
+Training must use licensed human-vs-human transcripts only. Do not synthesize policy labels from Stockfish. Retain opening plies and low-clock examples. Think-time supervision is valid only when elapsed time can be derived from trusted clock annotations; mask missing labels rather than fabricate them.
 
-## Evaluation plan
+## Calibration and release gates
 
-Report ACPL and inaccuracy/mistake/blunder rates on contested positions (absolute reference evaluation <= 200 cp), stratified by rating band and time control. Compare to human cohorts using identical evaluation methodology and engine version. Tune sampling temperature on a validation split to match expected win-probability loss, then report held-out calibration. Audit high-rating blunder excess separately above 1800. Use actual rated match batches to estimate playing strength; never map a Stockfish UCI_Elo option directly to human Elo.
+The active Maia3 policy has not been empirically calibrated to 2100-rated ACPL, mistake/blunder rates or held-out WDL reliability. Run color-balanced match batches for each time control and rating cohort. Report sample size, score rate, confidence intervals, ACPL and error rates using a consistent reference evaluator. A 2200 input is a Lichess rating-conditioning ceiling, not a measured playing strength or FIDE conversion.
 
-## Practical personality
-
-Identity remains stable across games. Opponent novelty and sacrifices increase think-time through surprise/complexity features. Scramble budget is proportional to remaining time and increment. Tilt/fatigue are small bounded modifiers, not random move corruption. Resignation is allowed only when WDL indicates near-certain loss and counterplay/clock resources are absent. Draw offers require repetition/dead-position detection and must not be generated from evaluation alone.
+Before release, complete browser smoke tests, tactical regression tests, local storage/download verification, privacy review and AGPL-3.0 licensing review. Never claim these gates passed without recorded evidence.
