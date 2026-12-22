@@ -38,10 +38,12 @@ try {
   await host.waitForFunction(() => document.querySelector("#code")?.textContent?.trim().length === 8);
   roomCode = (await host.locator("#code").textContent()).trim();
   console.log(`LIVE_BROWSER_TEST_ROOM_CODE=${roomCode}`);
+  await waitForText(host, "#status", "Live updates ready", "host realtime subscription");
 
   await guest.locator("#room-code").fill(roomCode);
   await guest.locator("#join").click();
   await waitForText(guest, "#room-state", "Room is live", "guest joins host room");
+  await waitForText(guest, "#status", "Live updates ready", "guest realtime subscription");
   await waitForText(host, "#room-state", "Room is live", "host receives guest join");
   assert.equal((await host.locator("#colour").textContent()).trim(), "WHITE");
   assert.equal((await guest.locator("#colour").textContent()).trim(), "BLACK");
