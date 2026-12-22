@@ -77,7 +77,7 @@ export function scorePlanMove(fen: string, uci: string, plans: StrategicPlan[]):
   if (!piece) return -5;
   let score = 0;
   try {
-    const move = chess.move({ from, to, promotion:uci[4] });
+    const move = chess.move({ from, to, promotion:uci[4] as "q" | "r" | "b" | "n" | undefined });
     if ((move.flags.includes("k") || move.flags.includes("q")) && plans.some(plan=>plan.kind==="king-safety")) score += 2.4;
     if ((piece.type==="n" || piece.type==="b") && (from[1]==="1" || from[1]==="8") && plans.some(plan=>plan.kind==="development")) score += 1.5;
     if (CENTRAL.has(to) && plans.some(plan=>plan.kind==="central-control")) score += 1.2;
