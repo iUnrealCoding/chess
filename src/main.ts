@@ -1,19 +1,27 @@
 import { Chess, type Square } from "chess.js";
 import { ChessEngine } from "./engine";
-import { chooseHumanMove, explainHumanMove, type Style } from "./human";
-import { chooseThinkBudget, createClock, TIME_CONTROLS, type ClockState } from "./clock";
+import { explainHumanMove, type Style } from "./human";
+import { createClock, TIME_CONTROLS, type ClockState } from "./clock";
 import { archiveGame, emptyMemory, loadMemory, loadSettings, recordCalibrationGame, resetLearningProfile, saveMemory, saveSettings, type AppMemory, type AppSettings } from "./memory";
 import { derivePersonality, learnFromGame } from "./personality";
 import { identifyOpening } from "./openings";
 import { estimateStrength, type MatchResult } from "./calibration";
+import { Maia3Model, buildThinkTimeDistribution, sampleMaiaCandidate, sampleThinkSeconds, wdlToCentipawns } from "./maia3";
+import { FREE_ONLY_RULES } from "./free-only";
 import "./style.css";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const engine = new ChessEngine();
+const maia = new Maia3Model();
 let game = new Chess();
 let selected: string | null = null;
 let busy = false;
 let elo = 1800;
+let opponentElo = 1800;
+let maiaStatus = "Maia3 79M is not downloaded. Download it once to enable play.";
+let maiaProgress = 0;
+let maiaBusy = false;
+let thinkTimesMs: number[] = [];
 let style: Style = "adaptive";
 let humanSide: "w" | "b" = "w";
 let memory: AppMemory = emptyMemory();
@@ -24,7 +32,7 @@ let archived = false;
 let isPrivateGame = true;
 let gameStarted = false;
 let lastClockTick = Date.now();
-let lastAnalysis = "The engine is ready for a private game.";
+let lastAnalysis = "Maia3 79M is the primary move model. Download its weights to begin.";
 let evalScoreCp: number | null = null;
 let evalMate: number | null = null;
 
@@ -33,7 +41,7 @@ const glyph: Record<string,string> = {
   bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"
 };
 
-function settingsSnapshot(): AppSettings { return { elo, style, humanSide, timeControlName:timeControlName as AppSettings["timeControlName"] }; }
+function settingsSnapshot(): AppSettings { return { elo, opponentElo, style, humanSide, timeControlName:timeControlName as AppSettings["timeControlName"] }; }
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, char => (({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" } as Record<string,string>)[char] ?? char));
@@ -102,10 +110,10 @@ function render() {
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
     <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
     <section class="clocks"><div class="clock-card ${clock.active===humanSide?"active":""}"><small>YOU · ${humanSide==="w"?"WHITE":"BLACK"}</small><strong id="white-clock">${formatTime(humanSide==="w"?clock.whiteMs:clock.blackMs)}</strong></div><div class="clock-card ${clock.active!==humanSide && clock.active!==null?"active":""}"><small>AI · ${humanSide==="w"?"BLACK":"WHITE"}</small><strong id="black-clock">${formatTime(humanSide==="w"?clock.blackMs:clock.whiteMs)}</strong></div></section>
-    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
+    <section class="panel maia-panel"><div class="panel-title">Primary move model · Maia3 79M</div><div id="maia-status" class="analysis">${escapeHtml(maiaStatus)}</div><div class="model-progress"><div id="maia-progress" style="width:${maiaProgress}%"></div></div><div class="actions"><button id="maia-download" class="primary" ${maiaBusy||maia.isReady?"disabled":""}>${maia.isReady?"Maia3 loaded locally":maiaBusy?"Preparing Maia3…":"Download Maia3 79M · 313 MB"}</button>${maia.isReady?'<button id="maia-remove">Remove local model</button>':""}</div><div class="muted">Free-only lock: ${FREE_ONLY_RULES.enabled?"ACTIVE":"BLOCKED"}. No paid inference, API keys, subscriptions, trials or hosted compute. The only network action is this optional public model download. It uses about 313 MB of data; your internet provider may charge for data usage.</div></section>\n    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
     <section class="board" aria-label="Chessboard">${renderBoard()}</section>
     <section class="controls">
-      <label>Strength <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>
+      <label>AI rating · Lichess <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>\n      <label>Opponent rating · Lichess <input id="opponent-elo" type="number" min="600" max="2800" step="25" value="${opponentElo}"></label>
       <label>Your colour<select id="human-side" ${isPrivateGame && gameStarted && game.history().length>0 ? "disabled" : ""}><option value="w">White</option><option value="b">Black</option></select></label>
       <label>Playing identity<select id="style"><option value="adaptive">Adaptive</option><option value="universal">Universal</option><option value="attacking">Attacking</option><option value="positional">Positional</option><option value="technical">Technical</option></select></label>
       <label>Time control<select id="time-control" ${isPrivateGame && gameStarted && game.history().length>0 ? "disabled" : ""}><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
@@ -113,7 +121,7 @@ function render() {
       <div class="actions"><button id="export-pgn">Export PGN</button><button id="import-pgn">Import PGN</button><button id="export-memory">Export memory</button><button id="reset-learning">Reset learning</button></div>
       <input id="pgn-file" type="file" accept=".pgn,.txt,text/plain" hidden>
     </section>
-    <section class="panel"><div class="panel-title">Position and decision notes</div><div id="analysis" class="analysis">${escapeHtml(lastAnalysis)}</div><div class="moves">${game.history().length ? escapeHtml(game.history().join(" · ")) : "Move history will appear here."}</div></section>
+    <section class="panel"><div class="panel-title">Position and decision notes · Stockfish analysis on request only</div><div id="analysis" class="analysis">${escapeHtml(lastAnalysis)}</div><div class="moves">${game.history().length ? escapeHtml(game.history().join(" · ")) : "Move history will appear here."}</div></section>
     <section class="panel"><div class="panel-title">Learning profile</div><div class="profile-grid"><span>Games <b>${memory.profile.games}</b></span><span>Observed <b>${memory.profile.opponentPatterns?.gamesObserved ?? 0}</b></span><span>Aggression <b>${Math.round(memory.profile.aggression)}%</b></span><span>Risk <b>${Math.round(memory.profile.risk)}%</b></span></div></section>
     <section class="panel"><div class="panel-title">Strength calibration · ${timeControlName}</div>
       <div class="analysis">${calibrationEstimate ? `Estimated performance: ${calibrationEstimate.estimatedElo} Elo · 95% range ${calibrationEstimate.lower95}–${calibrationEstimate.upper95} · ${Math.round(calibrationEstimate.scoreRate*100)}% score.` : "Record results against opponents with known ratings to estimate actual performance."}</div>
@@ -126,7 +134,7 @@ function render() {
       <div class="muted">${calibrationEstimate?.reliable ? "Preliminary estimate available. More games will narrow the interval." : calibrationEstimate?.colorBalanced ? "The sample is color-balanced; record at least 100 games at this time control before treating the estimate as a preliminary signal." : "Record at least 100 games with at least 30 games as each AI colour, reasonably balanced. The UCI strength setting is not a measured rating."}</div>
     </section>
     <section class="panel"><div class="panel-title">Recent games</div>${recentGames.length ? recentGames.map(item=>`<div class="game-row"><div><b>${escapeHtml(item.opening || "Unclassified")}</b><small>${new Date(item.playedAt).toLocaleDateString()} · ${item.timeControl} · ${item.plies} plies</small></div><strong>${item.result}</strong><button data-load-game="${escapeHtml(item.id)}">Load</button></div>`).join("") : '<div class="muted">Completed games will be saved locally on this device.</div>'}</section>
-    <footer>AI opponent · Local processing · Maximum configured strength 2200 Elo</footer>`;
+    <footer>AI opponent · Maia3 79M · Local inference · 2200 Lichess rating target ceiling</footer>`;
   (document.querySelector("#style") as HTMLSelectElement).value = style;
   (document.querySelector("#human-side") as HTMLSelectElement).value = humanSide;
   (document.querySelector("#time-control") as HTMLSelectElement).value = timeControlName;
@@ -137,10 +145,10 @@ function render() {
     await engine.configure(elo);
     void saveSettings(settingsSnapshot());
   });
-  document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; void saveSettings(settingsSnapshot()); });
+  document.querySelector<HTMLInputElement>("#opponent-elo")!.addEventListener("change", event => { const input=event.target as HTMLInputElement; const value=Number(input.value); opponentElo=Number.isFinite(value)?Math.max(600,Math.min(2800,Math.round(value))):1800; input.value=String(opponentElo); void saveSettings(settingsSnapshot()); });\n  document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; void saveSettings(settingsSnapshot()); });
   document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy || (isPrivateGame && gameStarted && game.history().length>0)) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; game.header("White",humanSide==="w"?"You":"Humanized Chess AI"); game.header("Black",humanSide==="b"?"You":"Humanized Chess AI"); clock.active=gameStarted?game.turn():null; lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (gameStarted && isPrivateGame && !game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
   document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { if (isPrivateGame && gameStarted && game.history().length>0) { (event.target as HTMLSelectElement).value=timeControlName; return; } timeControlName=(event.target as HTMLSelectElement).value; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=gameStarted?game.turn():null; lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); });
-  document.querySelector("#new-game")!.addEventListener("click", newGame);
+  document.querySelector("#maia-download")!.addEventListener("click", () => void downloadMaiaModel());\n  document.querySelector("#maia-remove")?.addEventListener("click", () => void removeMaiaModel());\n  document.querySelector("#new-game")!.addEventListener("click", newGame);
   document.querySelector("#undo")!.addEventListener("click", undo);
   document.querySelector("#analyse")!.addEventListener("click", analyse);
   document.querySelector("#export-pgn")!.addEventListener("click", exportPgn);
@@ -178,43 +186,78 @@ function onSquare(square: string) {
 
 async function aiMove() {
   if (!isPrivateGame || !gameStarted || game.isGameOver() || flaggedSide) return;
+  if (!maia.isReady) { lastAnalysis="Maia3 79M is not loaded. Download the model before starting a game."; render(); return; }
   busy=true;
   const aiSide=game.turn();
   if (aiSide===humanSide) { busy=false; return; }
   clock.active=aiSide;
   render();
+  const decisionStarted=Date.now();
   try {
-    await engine.configure(elo);
-    const moveNumber = Number(game.fen().split(" ")[5] ?? "1");
-    const budget = chooseThinkBudget(game.fen(), clock, aiSide, moveNumber);
-    const lines = await engine.analyse(game.fen(), budget, 5);
-    if (flaggedSide || clockRemaining(aiSide)<=0) {
-      flaggedSide=aiSide;
-      await finishGame();
-      return;
+    const historyUci=game.history({verbose:true}).map(move=>move.from+move.to+(move.promotion??""));
+    const moveNumber=Number(game.fen().split(" ")[5]??"1");
+    const prediction=await maia.predict(historyUci,elo,opponentElo,1);
+    if(!prediction.candidates.length)throw new Error("Maia3 returned no legal move candidates.");
+    const opening=identifyOpening(game.pgn());
+    const distribution=buildThinkTimeDistribution({
+      timeControl:timeControlName as "bullet"|"blitz"|"rapid"|"classical",
+      remainingMs:clockRemaining(aiSide),incrementMs:clock.incrementMs,fullMove:moveNumber,
+      policyEntropy:prediction.entropy,topProbability:prediction.candidates[0]?.probability??0,
+      legalMoves:prediction.candidates.length,inCheck:game.isCheck(),
+      openingKnown:opening.name!=="Unknown",previousThinkMs:thinkTimesMs,
+      fatigue:Math.max(0,Math.min(1,(moveNumber-40)/35)),tiltMovesRemaining:0
+    });
+    const thinkSeconds=sampleThinkSeconds(distribution);
+    if(thinkSeconds>0)await new Promise(resolve=>window.setTimeout(resolve,thinkSeconds*1000));
+    if(flaggedSide||clockRemaining(aiSide)<=0){flaggedSide=aiSide;await finishGame();return;}
+    let chosen=sampleMaiaCandidate(prediction.candidates,.96);
+    // Maia policy remains the selector. Its own value head is used only as a rare
+    // one-ply safety check after a substantial think, never Stockfish evaluation.
+    if(chosen&&thinkSeconds>=4&&prediction.entropy>=.58&&prediction.candidates.length>1){
+      const first=chosen.uci;
+      const shortlist=[chosen,...prediction.candidates.filter(item=>item.uci!==first).slice(0,2)];
+      for(const candidate of shortlist){
+        const after=await maia.predict([...historyUci,candidate.uci],opponentElo,elo,1);
+        if(after.wdl.win<.985){chosen=candidate;break;}
+      }
     }
-    const previousUciMoves=game.history({ verbose:true }).map(move=>move.from+move.to+(move.promotion??""));
-    const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), previousUciMoves);
-    if (uci) {
-      const explanation = explainHumanMove(game.fen(),uci);
-      evalScoreCp=lines[0] ? (aiSide==="w"?lines[0].score:-lines[0].score) : null;
-      evalMate=lines[0]?.mate===null || !lines[0] ? null : (aiSide==="w"?lines[0].mate:-lines[0].mate);
-      game.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] as "q" | "r" | "b" | "n" | undefined });
-      if (aiSide==="w") clock.whiteMs += clock.incrementMs; else clock.blackMs += clock.incrementMs;
-      clock.active = humanSide;
-      lastAnalysis = `${explanation} Compared ${lines.length} strong candidate lines; search budget ${(budget/1000).toFixed(1)}s. The human-style choice stayed within its evaluation-loss limit.`;
-    } else {
-      lastAnalysis = "The engine returned no legal move. Please restart the game and check the local engine installation.";
-      clock.active = null;
-    }
-  } catch (error) {
-    lastAnalysis = `Engine error: ${String(error)}`;
-    clock.active = null;
-  } finally {
-    busy=false;
-    if (game.isGameOver()) await finishGame();
-    render();
-  }
+    thinkTimesMs=[...thinkTimesMs,Date.now()-decisionStarted].slice(-32);
+    if(flaggedSide||clockRemaining(aiSide)<=0){flaggedSide=aiSide;await finishGame();return;}
+    if(chosen){
+      const uci=chosen.uci;
+      const explanation=explainHumanMove(game.fen(),uci);
+      const sideScore=wdlToCentipawns(prediction.wdl);
+      evalScoreCp=aiSide==="w"?sideScore:-sideScore;evalMate=null;
+      game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] as "q"|"r"|"b"|"n"|undefined});
+      if(aiSide==="w")clock.whiteMs+=clock.incrementMs;else clock.blackMs+=clock.incrementMs;
+      clock.active=humanSide;
+      lastAnalysis="Maia3 79M selected "+uci+" at "+elo+" Lichess rating versus "+opponentElo+". Policy probability "+(chosen.probability*100).toFixed(1)+"%; W/D/L "+(prediction.wdl.win*100).toFixed(0)+"/"+(prediction.wdl.draw*100).toFixed(0)+"/"+(prediction.wdl.loss*100).toFixed(0)+". Thought for "+Math.round((Date.now()-decisionStarted)/1000)+"s. "+explanation;
+    }else{lastAnalysis="Maia3 returned no legal move. Restart the private game and check the local model cache.";clock.active=null;}
+  }catch(error){lastAnalysis="Maia3 error: "+String(error);clock.active=null;}
+  finally{busy=false;if(game.isGameOver())await finishGame();render();}
+}
+
+async function downloadMaiaModel() {
+  if(maiaBusy||maia.isReady)return;
+  const confirmed=window.confirm("Download Maia3 79M (313 MB) from its public, ungated model repository? No paid API, inference provider, cloud compute, subscription or trial is used. Your ISP or mobile provider may charge for data usage. Continue?");
+  if(!confirmed)return;
+  maiaBusy=true;maiaProgress=0;maiaStatus="Checking free local storage and the allowlisted public model source…";render();
+  try{
+    await maia.downloadAndLoad((received,total)=>{
+      maiaProgress=Math.min(100,Math.round(received/total*100));
+      maiaStatus="Downloading Maia3 locally: "+(received/1000000).toFixed(0)+" / "+(total/1000000).toFixed(0)+" MB.";
+      const status=document.querySelector("#maia-status");if(status)status.textContent=maiaStatus;
+      const progress=document.querySelector<HTMLElement>("#maia-progress");if(progress)progress.style.width=maiaProgress+"%";
+    });
+    maiaProgress=100;maiaStatus="Maia3 79M loaded. Inference now runs locally.";
+  }catch(error){maiaStatus="Model setup stopped safely: "+String(error);}
+  finally{maiaBusy=false;render();}
+}
+async function removeMaiaModel(){
+  if(!maia.isReady||!window.confirm("Remove the locally cached Maia3 model? You will need to download the 313 MB file again before playing."))return;
+  try{await maia.clearCachedModel();maiaStatus="Local model removed. No network request was made.";maiaProgress=0;}
+  catch(error){maiaStatus="Could not remove local model: "+String(error);}
+  render();
 }
 
 async function finishGame() {
@@ -257,6 +300,7 @@ async function finishGame() {
 }
 
 function newGame() {
+  if (!maia.isReady) { lastAnalysis="Download Maia3 79M first. The model is required for local AI play."; render(); return; }
   if (isPrivateGame && game.history().length && !archived) void finishGame();
   game=new Chess();
   evalScoreCp=null; evalMate=null;
@@ -408,7 +452,7 @@ function tickClock() {
   document.querySelectorAll(".clock-card")[1]?.classList.toggle("active",clock.active!==humanSide && clock.active!==null);
 }
 
-void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=null; lastClockTick=Date.now(); render(); }).catch(error=>{lastAnalysis=`Local settings or memory could not be loaded: ${String(error)}`;clock.active=null;render();});
+void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; opponentElo=settings.opponentElo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=null; lastClockTick=Date.now(); render(); void maia.loadCached().then(ready=>{maiaStatus=ready?"Maia3 79M loaded from local cache. Inference is offline.":"Maia3 79M is not downloaded. Download it once to enable play.";render();}).catch(error=>{maiaStatus="Could not load local Maia3 cache: "+String(error);render();}); }).catch(error=>{lastAnalysis="Local settings or memory could not be loaded: "+String(error);clock.active=null;render();});
 window.setInterval(tickClock,100);
 window.addEventListener("beforeunload", () => {
   void saveMemory(memory);
