@@ -186,9 +186,9 @@
   };
   const showSuggestion=(from,to)=>{
     const board=boardCandidates()[0];
-    const rect=board?board.getBoundingClientRect():visualBoardRect;
+    const rect=visualBoardRect||(board?board.getBoundingClientRect():null);
     if(!rect)return;
-    const flipped=board?(!!board.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]")||!!document.querySelector(".orientation-black, .flipped, .board-flipped, [data-orientation=black]")):visualBoardFlipped;
+    const flipped=visualBoardRect?visualBoardFlipped:(!!board?.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]")||!!document.querySelector(".orientation-black, .flipped, .board-flipped, [data-orientation=black]"));
     const squareGeometry=square=>{
       const file=files.indexOf(square[0]),rank=Number(square[1]);
       const col=flipped?7-file:file,row=flipped?rank-1:8-rank,size=rect.width/8;
