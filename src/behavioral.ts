@@ -58,6 +58,10 @@ export function practicalPersonalityAdjustment(context:MoveContext):{risk:number
   const fatigue=clamp(context.fatigue,0,1)*.08;
   return {risk:clamp(tilt+fatigue,0,.2),precision:clamp(1-tilt-fatigue,.75,1),resign:false};
 }
+export function shouldAcceptDrawOffer(wdl:Wdl):boolean {
+  return wdl.draw>=0.58 && Math.abs(wdl.win-wdl.loss)<0.20;
+}
+
 export function isClearlyResignable(wdl:Wdl,hasCounterplay:boolean,opponentClockMs:number):boolean {
   return !hasCounterplay && opponentClockMs>15_000 && wdl.loss>.985 && wdl.draw<.01;
 }
