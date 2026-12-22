@@ -4,7 +4,7 @@ import { applyMoveToClock, chooseThinkBudget, createClock, TIME_CONTROLS } from 
 import { chooseHumanMove, emptyProfile } from "../src/human";
 import { identifyOpening } from "../src/openings";
 import { archiveGame, emptyMemory } from "../src/memory";
-import { identifyStrategicPlans } from "../src/plans";
+import { identifyStrategicPlans, scorePlanMove } from "../src/plans";
 import { derivePersonality } from "../src/personality";
 
 describe("humanized chess foundations", () => {
@@ -28,6 +28,12 @@ describe("humanized chess foundations", () => {
     expect(kinds).toContain("development");
     expect(kinds).toContain("king-safety");
     expect(kinds).toContain("central-control");
+  });
+
+  it("gives a small strategic prior to a natural developing move", () => {
+    const fen=new Chess().fen();
+    const plans=identifyStrategicPlans(fen);
+    expect(scorePlanMove(fen,"g1f3",plans)).toBeGreaterThan(scorePlanMove(fen,"a2a4",plans));
   });
 
   it("starts with a coherent universal adaptive identity", () => {
