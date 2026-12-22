@@ -2,6 +2,7 @@ export type EngineLine = { multipv: number; score: number; mate: number | null; 
 
 type PendingSearch = {
   resolve: (lines: EngineLine[]) => void;
+  reject: (error: Error) => void;
   lines: Map<number, EngineLine>;
   done: Promise<void>;
   finish: () => void;
@@ -11,21 +12,28 @@ export class ChessEngine {
   private worker: Worker;
   private uciReady: Promise<void>;
   private resolveUciReady!: () => void;
-  private readyWaiters: Array<() => void> = [];
+  private rejectUciReady!: (error: Error) => void;
+  private readyWaiters: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
   private pending: PendingSearch | null = null;
   private elo = 1800;
   private disposed = false;
+  private failure: Error | null = null;
 
   constructor() {
-    this.uciReady = new Promise(resolve => { this.resolveUciReady = resolve; });
+    this.uciReady = new Promise((resolve,reject) => {
+      this.resolveUciReady = resolve;
+      this.rejectUciReady = reject;
+    });
     this.worker = new Worker(chrome.runtime.getURL("engine/stockfish-19-lite-single.js"));
     this.worker.addEventListener("message", event => this.onMessage(String(event.data)));
     this.worker.addEventListener("error", event => {
       const error = new Error(event.message || "Stockfish worker failed to load.");
-      this.pending?.resolve([]);
+      this.failure = error;
+      this.rejectUciReady(error);
+      for (const waiter of this.readyWaiters.splice(0)) waiter.reject(error);
+      this.pending?.reject(error);
       this.pending?.finish();
       this.pending = null;
-      console.error(error);
     });
     this.worker.postMessage("uci");
   }
@@ -36,7 +44,7 @@ export class ChessEngine {
       return;
     }
     if (message === "readyok") {
-      this.readyWaiters.shift()?.();
+      this.readyWaiters.shift()?.resolve();
       return;
     }
     if (!this.pending) return;
@@ -65,14 +73,16 @@ export class ChessEngine {
   }
 
   private async waitForReady(): Promise<void> {
-    await new Promise<void>(resolve => {
-      this.readyWaiters.push(resolve);
+    if (this.failure) throw this.failure;
+    await new Promise<void>((resolve,reject) => {
+      this.readyWaiters.push({ resolve, reject });
       this.worker.postMessage("isready");
     });
   }
 
   async configure(elo: number): Promise<void> {
     await this.uciReady;
+    if (this.failure) throw this.failure;
     if (this.disposed) throw new Error("Chess engine has been disposed.");
     this.elo = Math.max(1400, Math.min(2200, Math.round(elo)));
     this.worker.postMessage("setoption name Threads value 1");
@@ -84,6 +94,7 @@ export class ChessEngine {
 
   async analyse(fen: string, timeMs: number, multiPv = 5): Promise<EngineLine[]> {
     await this.uciReady;
+    if (this.failure) throw this.failure;
     if (this.disposed) throw new Error("Chess engine has been disposed.");
     if (this.pending) {
       const previous = this.pending;
@@ -91,10 +102,10 @@ export class ChessEngine {
       await previous.done;
     }
     const boundedTime = Math.max(150, Math.min(30_000, Math.round(timeMs)));
-    return new Promise(resolve => {
+    return new Promise((resolve,reject) => {
       let finish!: () => void;
       const done = new Promise<void>(resolveDone => { finish = resolveDone; });
-      this.pending = { resolve, lines: new Map(), done, finish };
+      this.pending = { resolve, reject, lines: new Map(), done, finish };
       this.worker.postMessage(`setoption name MultiPV value ${Math.max(1, Math.min(8, multiPv))}`);
       this.worker.postMessage(`position fen ${fen}`);
       this.worker.postMessage(`go movetime ${boundedTime}`);
@@ -107,9 +118,10 @@ export class ChessEngine {
 
   dispose(): void {
     this.disposed = true;
+    const pending = this.pending;
     this.worker.terminate();
-    this.pending?.resolve([]);
-    this.pending?.finish();
+    pending?.resolve([]);
+    pending?.finish();
     this.pending = null;
   }
 }
