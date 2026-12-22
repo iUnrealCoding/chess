@@ -23,7 +23,8 @@ const MIN_GAMES_FOR_SIGNAL = 20;
 /** Approximate Elo performance difference from a score percentage. */
 export function performanceDifference(scoreRate: number): number {
   const p = Math.max(0.01, Math.min(0.99, scoreRate));
-  return Math.round(-400 * Math.log10(1 / p - 1));
+  const difference = Math.round(-400 * Math.log10(1 / p - 1));
+  return Object.is(difference, -0) ? 0 : difference;
 }
 
 /**
