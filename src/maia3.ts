@@ -1,4 +1,4 @@
-export {buildThinkTimeDistribution,sampleMaiaCandidate,sampleThinkSeconds,wdlToCentipawns} from "./maia3-core";
+export {buildThinkTimeDistribution,sampleMaiaCandidate,sampleThinkSeconds,wdlToCentipawns,normalizedPolicyEntropy} from "./maia3-core";
 import * as ort from "onnxruntime-web/webgpu";
 import {assertFreeOnlyAction,isFreeOnlyHost} from "./free-only";
 import {encodeModelHistory,legalMaiaCandidates,normalizedPolicyEntropy,type MaiaCandidate,type MaiaWdl} from "./maia3-core";
