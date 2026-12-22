@@ -6,7 +6,7 @@
   "scripts": {
     "engine:copy": "node scripts/copy-engine.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "npm run engine:copy && npm run typecheck && vite build",
+    "build": "npm run engine:copy && npm run typecheck && vite build && node scripts/verify-dist.mjs",
     "dev": "vite",
     "test": "vitest run"
   },
