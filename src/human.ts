@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import type { EngineLine } from "./engine";
-import { derivePersonality } from "./personality";
+import { derivePersonality } from "./personality";\nimport { identifyStrategicPlans, scorePlanMove } from "./plans";
 
 export type Style = "adaptive" | "attacking" | "positional" | "technical" | "universal";
 export type HumanProfile = {
@@ -39,7 +39,7 @@ export function chooseHumanMove(
 ): string | null {
   if (!lines.length) return null;
   const best = [...lines].sort((a,b) => a.multipv-b.multipv)[0];
-  const personality = derivePersonality(profile, style);
+  const personality = derivePersonality(profile, style);\n  const plans = identifyStrategicPlans(fen);
   const tolerance = personality.style === "technical" ? 18
     : personality.style === "attacking" ? 34
     : personality.style === "positional" ? 26 : 28;
@@ -50,7 +50,7 @@ export function chooseHumanMove(
     const loss = evaluationLoss(best, line);
     if (!Number.isFinite(loss) || loss > tolerance) return [];
     if (best.mate !== null && line.mate !== null && Math.sign(best.mate) !== Math.sign(line.mate)) return [];
-    const features = inspectMove(fen, uci, previousMoves, personality);
+    const features = inspectMove(fen, uci, previousMoves, personality, plans);
     return [{ ...features, scoreLoss: loss }];
   });
   if (!candidates.length) return best.pv[0] ?? null;
@@ -157,7 +157,7 @@ function inspectMove(
   } catch {
     return { uci, naturalness: -100, planFit: -100, practical: -100, scoreLoss: 0, san };
   }
-  return { uci, naturalness, planFit, practical, scoreLoss: 0, san };
+  planFit += scorePlanMove(fen, uci, plans);\n  return { uci, naturalness, planFit, practical, scoreLoss: 0, san };
 }
 
 function isHomeRank(square: string, side: "w" | "b") {
