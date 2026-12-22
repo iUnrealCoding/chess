@@ -366,6 +366,7 @@ async function detectCurrentBoard():Promise<void>{
     visualTurn=chosenTurn;
     detectedBoardState={version:3,tabId:tab.id,origin:activeOrigin,url:tab.url!,fen:session.currentFen,turn:new Chess(session.currentFen).turn(),turnConfirmed:confirmed,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,orientation:visual.orientation,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual",playerColor:domPlayerColor,historyUci:session.historyUci,initialFen:session.initialFen,historyComplete:session.historyComplete,historyMessage:session.message};
     await chrome.storage.local.set({humanizedChessDetectedBoard:detectedBoardState,humanizedChessExternalGames:externalGames.all()});
+    if(autoPlayEnabled&&detectedBoardState.playerColor&&detectedBoardState.playerColor!==resolvedAutoPlaySide())stopExternalAutoPlay("the detected player color changed. Confirm the new color and restart.");
     await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_VISUAL_BOARD_RECT",rect,orientation:visual.orientation});
     lastAnalysis="Live board read · "+(visual.meanConfidence*100).toFixed(0)+"% visual confidence · "+(chosenTurn==="w"?"White":"Black")+" to move · "+session.historyUci.length+" tracked moves. "+session.message;
     if(observation.transition==="resync")lastAnalysis+=" Auto-play paused until the position/turn is confirmed.";
