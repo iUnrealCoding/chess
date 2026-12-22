@@ -242,7 +242,7 @@
     scan();
     if(observer)observer.disconnect();
     observer=new MutationObserver(()=>{if(!timer){timer=setTimeout(()=>{timer=0;scan();},180);}});
-    observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:false,attributeFilter:["class","style","data-square","data-piece","data-turn","aria-label"]});
+    observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:false,attributeFilter:["class","style","data-square","data-piece","data-turn","data-player-color","data-user-color","data-my-color","data-playing-as","aria-label"]});
     setInterval(scan,1000);
   };
   start();
