@@ -261,7 +261,7 @@ function render() {
   document.querySelector("#reset-learning")!.addEventListener("click", () => void resetLearning());
   document.querySelectorAll<HTMLButtonElement>("[data-load-game]").forEach(button => button.addEventListener("click", () => loadArchivedGame(button.dataset.loadGame!)));
   saveActiveSession();
-  const turnSelect=document.querySelector<HTMLSelectElement>("#visual-turn");if(turnSelect){turnSelect.value=visualTurn;turnSelect.addEventListener("change",()=>{visualTurn=turnSelect.value as "w"|"b";});}
+  const turnSelect=document.querySelector<HTMLSelectElement>("#visual-turn");if(turnSelect){turnSelect.value=visualTurn;turnSelect.addEventListener("change",()=>{visualTurn=turnSelect.value as "w"|"b";if(detectedBoardState?.source==="visual"){detectedBoardState={...detectedBoardState,turn:visualTurn,fen:detectedBoardState.fen.replace(/ [wb] /," "+visualTurn+" "),updatedAt:Date.now()};void chrome.storage.local.set({humanizedChessDetectedBoard:detectedBoardState});lastAutoPlayedFen="";if(autoPlayEnabled)void maybeAutoPlayDetectedPosition();render();}});}
   document.querySelector("#detect-current-board")?.addEventListener("click",()=>void detectCurrentBoard());
   document.querySelector("#predict-current-board")?.addEventListener("click",()=>void predictCurrentBoardMove());
   const autoSide=document.querySelector<HTMLSelectElement>("#autoplay-side");if(autoSide){autoSide.value=autoPlaySide;autoSide.addEventListener("change",()=>{autoPlaySide=autoSide.value as "w"|"b";lastAutoPlayedFen="";if(autoPlayEnabled)void maybeAutoPlayDetectedPosition();});}
