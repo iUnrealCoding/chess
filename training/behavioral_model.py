@@ -1,132 +1,125 @@
-"""Train a three-head human chess behavior model from licensed human PGNs only.
-
-No engine scores, engine move labels, Stockfish analysis, or synthetic moves are used.
-PGNs without clock comments are retained; missing clock values are represented by masks.
+"""Train synchronized human-only policy, WDL and think-time heads.
+Only human PGN moves are policy labels. No engine score or engine move is read.
 Requires: pip install torch python-chess
 """
 from __future__ import annotations
-import argparse, json, math, random
+import argparse, random, re
 from pathlib import Path
 import chess, chess.pgn
 import torch
 from torch import nn
 from torch.utils.data import Dataset, DataLoader
 
-VOCAB = 13
-MAX_PLIES = 512
-RATINGS = (600, 2800)
-
-def board_tensor(board: chess.Board) -> list[int]:
+MAX_PLIES=512
+def board_tensor(board):
     out=[0]*64
-    for sq,p in board.piece_map().items():
-        out[sq]=(1 if p.color else -1)*p.piece_type
+    for sq,p in board.piece_map().items(): out[sq]=(1 if p.color else -1)*p.piece_type
     return out
 
-def clock_seconds(node, color):
-    # Standard PGN clock annotation: [%clk H:MM:SS]
-    import re
-    match=re.search(r"\[%clk\s+([0-9:.]+)\]", node.comment or "")
-    if not match:return -1.0
-    parts=match.group(1).split(":")
+def annotated_clock(node):
+    m=re.search(r"\[%clk\s+([0-9:.]+)\]",node.comment or "")
+    if not m:return None
+    parts=m.group(1).split(":")
     try:return float(parts[-1])+60*float(parts[-2])+3600*(float(parts[-3]) if len(parts)>2 else 0)
-    except (ValueError,IndexError):return -1.0
+    except (ValueError,IndexError):return None
+
+def result_for_side(result,white_to_move):
+    if result=="1/2-1/2":return 0
+    if result=="1-0":return 1 if white_to_move else 2
+    if result=="0-1":return 2 if white_to_move else 1
+    return -1
 
 class HumanPGN(Dataset):
-    def __init__(self, paths):
+    def __init__(self,paths):
         self.rows=[]
         for path in paths:
-            with open(path,encoding="utf-8",errors="replace") as f:
-                while game:=chess.pgn.read_game(f):
-                    if game.errors: continue
-                    headers=game.headers
-                    try: wr=int(headers.get("WhiteElo","")); br=int(headers.get("BlackElo",""))
-                    except ValueError: continue
-                    if not (RATINGS[0]<=wr<=RATINGS[1] and RATINGS[0]<=br<=RATINGS[1]):continue
-                    tc=headers.get("TimeControl","?")
+            with open(path,encoding="utf-8",errors="replace") as stream:
+                while game:=chess.pgn.read_game(stream):
+                    if game.errors:continue
+                    h=game.headers
+                    try: ratings=[int(h["WhiteElo"]),int(h["BlackElo"])]
+                    except (KeyError,ValueError):continue
+                    if not all(600<=r<=2800 for r in ratings):continue
+                    tc=h.get("TimeControl","?")
                     try:
-                        base,inc=(int(x) for x in tc.split("+"))
-                    except Exception: base,inc=0,0
-                    board=game.board(); history=[]; think=[]; clocks=[-1.,-1.]
+                        base_s,plus,inc_s=tc.partition("+");base=int(base_s);inc=int(inc_s) if plus else 0
+                    except ValueError:base=inc=0
+                    board=game.board();hist=[];think_hist=[]
+                    clocks=[float(base),float(base)] if base else [-1.,-1.]
+                    prev_clocks=[float(base),float(base)] if base else [None,None]
                     for node in game.mainline():
-                        color=board.turn
-                        mover_clock=clock_seconds(node,color)
-                        if mover_clock>=0:clocks[int(color)]=mover_clock
-                        move=node.move
-                        legal=list(board.legal_moves)
-                        if move not in legal:break
-                        # Preserve every ply, including openings and low-clock positions.
-                        san=board.san(move)
-                        self.rows.append({
-                          "board":board_tensor(board),"history":history[-MAX_PLIES:],
-                          "ratings":[wr,br],"base":base,"increment":inc,
-                          "clocks":clocks[:],"think":think[-32:],
-                          "move":move.from_square*64+move.to_square,
-                          "promotion":move.promotion or 0,
-                          "outcome":1 if game.headers.get("Result")=="1-0" and color else
-                                    1 if game.headers.get("Result")=="0-1" and not color else
-                                    0 if game.headers.get("Result")=="1/2-1/2" else 2,
-                          "time_control":tc
-                        })
-                        board.push(move); history.append(move.from_square*64+move.to_square)
-                        think.append(-1.0) # PGN clock comments do not always encode elapsed think time.
-        if not self.rows: raise RuntimeError("No usable rated human PGN positions found.")
-
+                        side=board.turn;side_idx=0 if side else 1
+                        current_clocks=clocks[:];move=node.move
+                        if move not in board.legal_moves:break
+                        label=move.from_square*64+move.to_square
+                        outcome=result_for_side(h.get("Result","*"),side)
+                        hist_pad=([4096]*max(0,MAX_PLIES-len(hist)))+hist[-MAX_PLIES:]
+                        think_pad=([-1.]*max(0,32-len(think_hist)))+think_hist[-32:]
+                        after=annotated_clock(node);elapsed=-1.
+                        if after is not None:
+                            before=prev_clocks[side_idx]
+                            if before is not None:elapsed=max(0.,before+inc-after)
+                        self.rows.append(dict(board=board_tensor(board),history=hist_pad,
+                            ratings=ratings,base=base,increment=inc,clocks=current_clocks,
+                            think=think_pad,think_target=elapsed,move=label,
+                            outcome=outcome,side=int(side)))
+                        board.push(move);hist.append(label)
+                        if after is not None:
+                            clocks[side_idx]=after;prev_clocks[side_idx]=after
+                        think_hist.append(elapsed)
+        if not self.rows:raise RuntimeError("No eligible human PGN positions. Check ratings and headers.")
     def __len__(self):return len(self.rows)
     def __getitem__(self,i):
         r=self.rows[i]
-        return {k:torch.tensor(v,dtype=torch.float32 if k in ("clocks","think") else torch.long)
-                for k,v in r.items() if k not in ("time_control",)}
+        return {k:torch.tensor(r[k],dtype=torch.float32 if k in ("clocks","think","think_target") else torch.long)
+            for k in ("board","history","ratings","base","increment","clocks","think","think_target","move","outcome","side")}
 
 class ThreeHeadHumanModel(nn.Module):
-    """Shared history encoder with legal-move policy, WDL and whole-second time heads."""
     def __init__(self,width=256,layers=4):
         super().__init__()
-        self.square=nn.Embedding(13,width)
-        self.move=nn.Embedding(4096,width)
-        self.meta=nn.Sequential(nn.Linear(2+2+2+32+3,width),nn.GELU(),nn.Linear(width,width))
-        enc=nn.TransformerEncoderLayer(width,8,width*4,batch_first=True,norm_first=True)
-        self.history=nn.TransformerEncoder(enc,layers)
+        self.square=nn.Embedding(13,width);self.move=nn.Embedding(4097,width)
+        self.position=nn.Embedding(64+MAX_PLIES+1,width)
+        self.meta=nn.Sequential(nn.Linear(8,width),nn.GELU(),nn.Linear(width,width))
+        layer=nn.TransformerEncoderLayer(width,8,width*4,batch_first=True,norm_first=True)
+        self.encoder=nn.TransformerEncoder(layer,layers)
         self.shared=nn.Sequential(nn.LayerNorm(width),nn.Linear(width,width),nn.GELU())
-        self.policy=nn.Linear(width,4096)
-        self.wdl=nn.Linear(width,3)
-        self.think=nn.Linear(width,181) # seconds 0..180; inference masks to remaining clock
+        self.policy=nn.Linear(width,4096);self.wdl=nn.Linear(width,3);self.think=nn.Linear(width,3601)
     def forward(self,board,history,ratings,base,increment,clocks,think,side):
-        pieces=self.square((board+6).clamp(0,12))
-        hist=self.move(history.clamp(0,4095))
-        meta=torch.cat([ratings/2800,base.unsqueeze(-1)/7200,
-                        increment.unsqueeze(-1)/60,clocks.clamp(min=0).unsqueeze(-1)/7200,
-                        think.clamp(min=0).mean(-1,keepdim=True)/120,
-                        side.float().unsqueeze(-1)],dim=-1)
-        # Board tokens and full available history are both attended, not collapsed to last move.
-        tokens=torch.cat([pieces.unsqueeze(1),hist, self.meta(meta).unsqueeze(1)],dim=1)
-        mask=torch.zeros(tokens.shape[:2],dtype=torch.bool,device=tokens.device)
-        encoded=self.history(tokens,src_key_padding_mask=mask)
-        pooled=encoded.mean(1); shared=self.shared(pooled)
+        pieces=self.square((board+6).clamp(0,12));hist=self.move(history.clamp(0,4096))
+        meta=torch.cat([ratings/2800,base[:,None]/7200,increment[:,None]/60,
+            clocks.clamp(min=0)/7200,think.clamp(min=0).mean(-1,keepdim=True)/120,
+            side.float()[:,None]],dim=-1)
+        tokens=torch.cat([pieces,hist,self.meta(meta)[:,None,:]],dim=1)
+        positions=torch.arange(tokens.shape[1],device=board.device).unsqueeze(0)
+        tokens=tokens+self.position(positions)
+        mask=torch.cat([torch.zeros((len(board),64),dtype=torch.bool,device=board.device),
+            history.eq(4096),torch.zeros((len(board),1),dtype=torch.bool,device=board.device)],dim=1)
+        mask[:,64+MAX_PLIES-1]=False
+        encoded=self.encoder(tokens,src_key_padding_mask=mask)
+        shared=self.shared(encoded[:,-1,:])
         return self.policy(shared),self.wdl(shared),self.think(shared)
 
 def train(args):
-    torch.manual_seed(args.seed); random.seed(args.seed)
-    ds=HumanPGN([Path(p) for p in args.pgn]); loader=DataLoader(ds,batch_size=args.batch_size,shuffle=True)
-    model=ThreeHeadHumanModel().to(args.device); opt=torch.optim.AdamW(model.parameters(),lr=args.lr)
+    torch.manual_seed(args.seed);random.seed(args.seed)
+    ds=HumanPGN([Path(p) for p in args.pgn]);loader=DataLoader(ds,batch_size=args.batch_size,shuffle=True)
+    model=ThreeHeadHumanModel().to(args.device);opt=torch.optim.AdamW(model.parameters(),lr=args.lr)
     model.train()
     for epoch in range(args.epochs):
         total=0.
         for b in loader:
             b={k:v.to(args.device) for k,v in b.items()}
-            policy,wdl,think=model(b["board"],b["history"],b["ratings"],b["base"],b["increment"],b["clocks"],b["think"],torch.zeros(len(b["board"]),device=args.device))
-            loss=nn.functional.cross_entropy(policy,b["move"])+.7*nn.functional.cross_entropy(wdl,b["outcome"])
-            # Clock target is supervised only where real elapsed-think labels are available.
-            # Missing labels are masked, never fabricated from engine search.
-            valid=b["think"][:,-1]>=0
-            if valid.any():
-                target=b["think"][:,-1].long().clamp(0,180)
-                loss=loss+.25*nn.functional.cross_entropy(think[valid],target[valid])
+            policy,wdl,think=model(*(b[k] for k in ("board","history","ratings","base","increment","clocks","think","side")))
+            loss=nn.functional.cross_entropy(policy,b["move"])
+            known=b["outcome"]>=0
+            if known.any():loss=loss+.7*nn.functional.cross_entropy(wdl[known],b["outcome"][known])
+            target=b["think_target"].long();valid=target>=0
+            if valid.any():loss=loss+.25*nn.functional.cross_entropy(think[valid],target[valid].clamp(0,3600))
             opt.zero_grad();loss.backward();nn.utils.clip_grad_norm_(model.parameters(),1.0);opt.step()
             total+=loss.item()
         print(f"epoch={epoch+1} loss={total/max(1,len(loader)):.4f}")
     out=Path(args.output);out.parent.mkdir(parents=True,exist_ok=True)
     torch.save({"state_dict":model.cpu().state_dict(),"config":{"width":256,"layers":4},
-                "training_rows":len(ds),"source":"human PGN only","seed":args.seed},out)
+        "training_rows":len(ds),"source":"human PGN only","seed":args.seed},out)
     print(f"saved {out}; human rows={len(ds)}")
 
 if __name__=="__main__":
