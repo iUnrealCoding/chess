@@ -54,7 +54,7 @@ export async function loadMemory(): Promise<AppMemory> {
       ...game,
       aiScore:Number.isFinite(game.aiScore)?game.aiScore:0.5,
       engineTargetElo:Number.isFinite(game.engineTargetElo)?game.engineTargetElo:(Number(legacy.opponentElo)||1800),
-      humanSide:game.humanSide==="b"?"b":"w",
+      humanSide:(game.humanSide==="b"?"b":"w") as "w"|"b",
       timeControl:game.timeControl ?? "rapid"
     };
   });
