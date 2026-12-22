@@ -30,8 +30,9 @@
     const m = transform.match(/matrix(?:3d)?\(([^)]+)\)/);
     if (!m) return "";
     const values = m[1].split(",").map(Number);
-    const x = m[1].startsWith("3d") ? values[12] : values[4];
-    const y = m[1].startsWith("3d") ? values[13] : values[5];
+    const is3d = transform.startsWith("matrix3d");
+    const x = is3d ? values[12] : values[4];
+    const y = is3d ? values[13] : values[5];
     const parent = el.parentElement?.getBoundingClientRect();
     if (!parent?.width || !parent?.height) return "";
     const col = Math.round(x / parent.width * 100 / 12.5);
@@ -109,18 +110,20 @@
       ].join(" ").toLowerCase();
       if (/\b(white|w)\b/.test(value) && /turn|move|active|current|to move/.test(value)) return "w";
       if (/\b(black|b)\b/.test(value) && /turn|move|active|current|to move/.test(value)) return "b";
-      if (el.getAttribute("data-turn") === "w" || el.getAttribute("data-turn") === "b") return el.getAttribute("data-turn");
+      const explicitTurn=String(el.getAttribute("data-turn")||el.getAttribute("data-side-to-move")||"").toLowerCase();
+      if (explicitTurn === "w" || explicitTurn === "white") return "w";
+      if (explicitTurn === "b" || explicitTurn === "black") return "b";
     }
     const activeClocks=document.querySelectorAll(".rclock.running, .clock-running, [class*='clock'][class*='running'], [class*='clock'][class*='active']");
     for(const el of activeClocks){
-      const value=(el.className?.baseVal||el.className||"").toLowerCase();
+      const container=el.closest("[class*=rclock-bottom], [class*=rclock-top], [class*=clock-bottom], [class*=clock-top]")||el;
+      const value=((container.className?.baseVal||container.className||"")+" "+(el.className?.baseVal||el.className||"")).toLowerCase();
+      const flipped=!!document.querySelector(".orientation-black, .flipped, .board-flipped, [data-orientation=black]");
       if(/white|bottom/.test(value)&&!/black/.test(value)){
-        const flipped=!!el.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]");
         if(/white/.test(value))return "w";
         if(/bottom/.test(value))return flipped?"b":"w";
       }
       if(/black|top/.test(value)&&!/white/.test(value)){
-        const flipped=!!el.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]");
         if(/black/.test(value))return "b";
         if(/top/.test(value))return flipped?"w":"b";
       }
