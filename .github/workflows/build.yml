@@ -37,7 +37,7 @@ jobs:
   live-online-chess-smoke:
     if: github.event_name == 'push' && github.ref == 'refs/heads/feature/humanized-chess-extension' && contains(github.event.head_commit.message, '[live-e2e]')
     name: Test live online chess flow after HTTP error normalization
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
