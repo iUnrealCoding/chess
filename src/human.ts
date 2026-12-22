@@ -77,7 +77,8 @@ function evaluationLoss(best: EngineLine, candidate: EngineLine): number {
       if (candidate.mate === null || candidate.mate < 0) return 10_000;
       return Math.max(0, Math.abs(candidate.mate) - Math.abs(best.mate)) * 100;
     }
-    if (candidate.mate === null || candidate.mate > 0) return 0;
+    if (candidate.mate === null) return 10_000;
+    if (candidate.mate > 0) return 0;
     return Math.max(0, Math.abs(best.mate) - Math.abs(candidate.mate)) * 100;
   }
   if (candidate.mate !== null) return candidate.mate > 0 ? 0 : 10_000;
