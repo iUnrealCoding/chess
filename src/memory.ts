@@ -201,10 +201,11 @@ export function normalizeSettings(raw:unknown):AppSettings{
   const value=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw as Partial<AppSettings>:undefined;
   const defaults=defaultSettings();
   const savedElo=Number(value?.elo ?? defaults.elo);
+  const savedOpponentElo=Number(value?.opponentElo ?? defaults.opponentElo);
   const styles=["adaptive","attacking","positional","technical","universal"];
   return {
     elo:Number.isFinite(savedElo)?Math.max(1400,Math.min(2200,savedElo)):defaults.elo,
-    opponentElo:Number.isFinite(Number(value?.opponentElo))?Math.max(600,Math.min(2800,Number(value?.opponentElo))):defaults.opponentElo,
+    opponentElo:Number.isFinite(savedOpponentElo)?Math.max(600,Math.min(2800,savedOpponentElo)):defaults.opponentElo,
     style:styles.includes(value?.style ?? "") ? value!.style! : defaults.style,
     humanSide:value?.humanSide === "b" ? "b" : "w",
     timeControlName:["bullet","blitz","rapid","classical"].includes(value?.timeControlName ?? "")
