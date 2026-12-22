@@ -32,17 +32,17 @@ npm run build
 
 The build copies the pinned Stockfish 19.0.2 Lite single-threaded WebAssembly engine and ONNX Runtime WebAssembly runtime into dist. Maia3 weights are not bundled. The user must explicitly download the public 156 MB Maia3-79M FP16 history-input ONNX checkpoint once to enable AI games; it is cached locally and inference runs in the browser. TypeScript, tests, manifest and local assets are verified during the build.
 
-### Load in Chrome or Edge
+### Install in Google Chrome
 
 1. Run `npm install` and `npm run build`.
-2. Open `chrome://extensions` or `edge://extensions`.
+2. Open `chrome://extensions`.
 3. Enable Developer mode.
 4. Choose **Load unpacked** and select the generated `dist` directory.
 5. Click the extension icon to open the Humanized Chess side panel.
 6. Confirm the free-only model access check and download Maia3-79M (156 MB) once. The extension will cache it locally.
 7. Choose strength, colour, playing identity and time control, then click **New game**.
 
-The extension runs locally. Game archives, calibration records, settings and opponent profiles use chrome.storage.local and are not sent to a server. The Maia3 model file is stored in IndexedDB. No hosted inference, paid API, API key, subscription, paid trial or cloud compute is used. A hard-coded free-only gate allows only the public, ungated static model download from the pinned Hugging Face repository and its file CDN. The download is approximately 156 MB; the user must confirm it, and mobile/ISP data charges may still apply. Every successful CI build also publishes a `humanized-chess-extension` ZIP artifact for 14 days under the [GitHub Actions workflow](https://github.com/iUnrealCoding/chess/actions/workflows/build.yml).
+The target browser is desktop Google Chrome (Manifest V3, Chrome 114 or newer). The extension runs locally. Game archives, calibration records, settings and opponent profiles use chrome.storage.local and are not sent to a server. The Maia3 model file is stored in IndexedDB. WebGPU is attempted when available; the runtime falls back to single-threaded WebAssembly when WebGPU is unavailable. No hosted inference, paid API, API key, subscription, paid trial or cloud compute is used. A hard-coded free-only gate allows only the public, ungated static model download from the pinned Hugging Face repository and its file CDN. The download is approximately 156 MB; the user must confirm it, and mobile/ISP data charges may still apply. Every successful CI build also publishes a `humanized-chess-extension` ZIP artifact for 14 days under the [GitHub Actions workflow](https://github.com/iUnrealCoding/chess/actions/workflows/build.yml).
 
 ## Architecture
 
@@ -70,3 +70,11 @@ The Humanized Chess application code is separate from the bundled engine and sho
 ## Free-only rule
 
 See docs/FREE_ONLY_POLICY.md. The extension never uses paid inference providers, paid APIs, API keys, subscriptions, trials or hosted compute. It performs no automatic model download. The user explicitly confirms the one-time public model download after a local storage check.
+
+
+### Chrome troubleshooting
+
+- If the side panel does not open, reload the unpacked extension from `chrome://extensions` and click its toolbar action.
+- If the model loads slowly or Chrome reports a WebGPU issue, the extension should fall back to its local WebAssembly execution provider. No cloud inference is used.
+- Keep enough free disk space for the 156 MB model and browser working storage. Chrome may impose a lower IndexedDB quota than the device's total free disk space.
+- Do not use this extension on third-party live chess sites. It has no content script or host permission for chess platforms; it is a standalone private-game board.
