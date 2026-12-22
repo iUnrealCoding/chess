@@ -188,6 +188,30 @@ function onSquare(square: string) {
   render();
 }
 
+async function verifyCandidateWithMaia(historyUci:string[],candidate:{uci:string},budgetMs:number,deadline:number):Promise<boolean>{
+  const after=await maia.predict([...historyUci,candidate.uci],opponentElo,elo,1);
+  let opponentWin=after.wdl.win;
+  if(budgetMs>=5000&&Date.now()<deadline){
+    const replies=after.candidates.slice(0,budgetMs>=30000?3:2);
+    let aiExpected=0,weight=0;
+    for(const reply of replies){
+      if(Date.now()>=deadline)break;
+      const afterReply=await maia.predict([...historyUci,candidate.uci,reply.uci],elo,opponentElo,1);
+      aiExpected+=reply.probability*(afterReply.wdl.win+afterReply.wdl.draw*.5);
+      weight+=reply.probability;
+      if(budgetMs>=15000&&Date.now()<deadline){
+        for(const response of afterReply.candidates.slice(0,budgetMs>=30000?3:2)){
+          if(Date.now()>=deadline)break;
+          const afterResponse=await maia.predict([...historyUci,candidate.uci,reply.uci,response.uci],opponentElo,elo,1);
+          opponentWin=Math.max(opponentWin,afterResponse.wdl.win);
+        }
+      }
+    }
+    if(weight>0)opponentWin=Math.max(opponentWin,1-aiExpected/weight);
+  }
+  return opponentWin<.985;
+}
+
 async function aiMove() {
   if (!isPrivateGame || !gameStarted || game.isGameOver() || flaggedSide) return;
   if (!maia.isReady) { lastAnalysis="Maia3 79M is not loaded. Download the model before starting a game."; render(); return; }
@@ -223,17 +247,18 @@ async function aiMove() {
       fatigue,tiltMovesRemaining
     });
     const thinkSeconds=sampleThinkSeconds(distribution);
-    if(thinkSeconds>0)await new Promise(resolve=>window.setTimeout(resolve,thinkSeconds*1000));
+    const thinkBudgetMs=thinkSeconds*1000,deadline=decisionStarted+thinkBudgetMs;
     if(flaggedSide||clockRemaining(aiSide)<=0){flaggedSide=aiSide;await finishGame();return;}
     let chosen=sampleMaiaCandidate(prediction.candidates,.96);
-    // Maia policy remains the selector. Its own value head is used only as a rare
-    // one-ply safety check after a substantial think, never Stockfish evaluation.
-    if(chosen&&thinkSeconds>=4&&prediction.entropy>=.58&&prediction.candidates.length>1){
+    // The sampled time is a compute budget, not an artificial pause. Maia policy
+    // selects; Maia's own value/policy heads perform adaptive successor verification.
+    if(chosen&&thinkBudgetMs>=1000&&prediction.entropy>=.45&&prediction.candidates.length>1){
       const first=chosen.uci;
-      const shortlist=[chosen,...prediction.candidates.filter(item=>item.uci!==first).slice(0,2)];
+      const limit=thinkBudgetMs>=30000?4:thinkBudgetMs>=5000?2:1;
+      const shortlist=[chosen,...prediction.candidates.filter(item=>item.uci!==first).slice(0,limit-1)];
       for(const candidate of shortlist){
-        const after=await maia.predict([...historyUci,candidate.uci],opponentElo,elo,1);
-        if(after.wdl.win<.985){chosen=candidate;break;}
+        if(Date.now()>=deadline&&candidate!==chosen)break;
+        if(await verifyCandidateWithMaia(historyUci,candidate,thinkBudgetMs,deadline)){chosen=candidate;break;}
       }
     }
     thinkTimesMs=[...thinkTimesMs,Date.now()-decisionStarted].slice(-32);
