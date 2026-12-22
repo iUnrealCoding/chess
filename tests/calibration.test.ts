@@ -26,7 +26,7 @@ describe("strength calibration", () => {
   it("marks larger samples as a usable preliminary signal", () => {
     const estimate = estimateStrength(Array.from({ length: 120 }, (_, index) => ({
       opponentElo: 1800,
-      result: index < 12 ? "win" as const : "loss" as const
+      result: index < 60 ? "win" as const : "loss" as const
     })));
     expect(estimate?.reliable).toBe(true);
     expect(estimate?.scoreRate).toBe(0.5);
