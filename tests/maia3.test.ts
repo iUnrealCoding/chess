@@ -32,12 +32,12 @@ describe("persistent opening repertoire and trap memory",()=>{
 describe("deeper human opening repertoire recognition",()=>{
  it("recognizes the Najdorf mainline through move five",()=>{
   const game=new Chess();
-  for(const san of ["e4","c5","Nf3","d6","d4","cxd4","Nxd4","Nf6","Nc3","a6"])game.move(san);
+  for(const san of ["e4","c5","Nf3","d6","d4","cxd4","Nxd4","Nf6","Nc3","a6","Be3","e6","f3","b5","Qd2","Nbd7"])game.move(san);
   expect(identifyOpening(game.pgn()).name).toContain("Najdorf");
  });
  it("recognizes a 10-ply Catalan mainline",()=>{
   const game=new Chess();
-  for(const san of ["d4","Nf6","c4","e6","g3","d5","Bg2","Be7","Nf3","O-O"])game.move(san);
+  for(const san of ["d4","Nf6","c4","e6","g3","d5","Bg2","Be7","Nf3","O-O","O-O","dxc4","Qc2","a6","a4","c5"])game.move(san);
   expect(identifyOpening(game.pgn()).name).toContain("Catalan");
  });
 });

@@ -242,13 +242,13 @@ async function aiMove() {
     const opening=identifyOpening(game.pgn());
     const openingPrefix=historyUci.join(" ");
     const knownRepertoire=memory.openingRepertoire.filter(item=>item.prefix===openingPrefix&&item.games>=2);
-    const knownTrap=memory.openingTraps.find(item=>item.prefix===openingPrefix);
-    if(knownRepertoire.length||knownTrap){
+    const knownTraps=memory.openingTraps.filter(item=>item.prefix===openingPrefix);
+    if(knownRepertoire.length||knownTraps.length){
       const adjusted=prediction.candidates.map(candidate=>{
         let weight=candidate.probability;
         const line=knownRepertoire.find(item=>item.move===candidate.uci);
-        if(line){const score=line.points/line.games;if(score>.55)weight*=1+Math.min(.25,(score-.5)*.5);else if(score<.35)weight*=.5;}
-        if(knownTrap?.move===candidate.uci)weight*=.05;
+        if(line){const score=line.points/line.games;if(score>.55)weight*=1+Math.min(.25,(score-.5)*.5);else if(line.games>=3&&line.losses>=2&&score<.35)weight*=.5;}
+        if(knownTraps.some(item=>item.move===candidate.uci))weight*=.05;
         return {...candidate,probability:weight};
       });
       const total=adjusted.reduce((sum,item)=>sum+item.probability,0)||1;
