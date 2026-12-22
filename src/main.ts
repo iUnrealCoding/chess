@@ -3,7 +3,7 @@ import { ChessEngine } from "./engine";
 import { chooseHumanMove, explainHumanMove, type Style } from "./human";
 import { chooseThinkBudget, createClock, TIME_CONTROLS, type ClockState } from "./clock";
 import { archiveGame, emptyMemory, loadMemory, saveMemory, type AppMemory } from "./memory";
-import { learnFromGame } from "./personality";
+import { derivePersonality, learnFromGame } from "./personality";
 import { identifyOpening } from "./openings";
 import "./style.css";
 
@@ -175,7 +175,7 @@ async function finishGame() {
     userChecks:userMoves.filter(move=>move.san.includes("+")||move.san.includes("#")).length,
     userEarlyQueenMoves:userMoves.filter((move,index)=>move.piece==="q"&&index<5).length,
     userCastles:userMoves.filter(move=>move.flags.includes("k")||move.flags.includes("q")).length,
-    aiStyle:result==="*" ? undefined : style,
+    aiStyle:result==="*" ? undefined : derivePersonality(memory.profile,style).style,
     aiResult:result==="0-1"?1:result==="1-0"?0:0.5
   };
   memory.profile=learnFromGame(memory.profile,observations);
