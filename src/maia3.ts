@@ -3,6 +3,8 @@ import * as ort from "onnxruntime-web";
 import {assertFreeOnlyAction,isFreeOnlyHost} from "./free-only";
 import {encodeModelHistory,legalMaiaCandidates,normalizedPolicyEntropy,type MaiaCandidate,type MaiaWdl} from "./maia3-core";
 export const MAIA3_MODEL_BYTES=313204242;
+const MAIA3_REVISION="032064923ede496a0c2b7ef229c993768e891cc7";
+const MAIA3_METADATA_URL="https://huggingface.co/api/models/cstr/maia3-onnx-int32/revision/"+MAIA3_REVISION;
 export const MAIA3_MODEL_URL="https://huggingface.co/cstr/maia3-onnx-int32/resolve/032064923ede496a0c2b7ef229c993768e891cc7/maia3_79m_int32.onnx";
 const DB="humanizedChess.maia3.cache.v1",STORE="models",KEY="maia3-79m-int32";
 export type MaiaPrediction={candidates:MaiaCandidate[];wdl:MaiaWdl;entropy:number};
@@ -11,8 +13,21 @@ function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{con
 async function readBlob():Promise<Blob|null>{const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readonly"),r=tx.objectStore(STORE).get(KEY);r.onsuccess=()=>{db.close();resolve(r.result instanceof Blob?r.result:null);};r.onerror=()=>{db.close();reject(r.error??new Error("Cannot read model cache."));};});}
 async function writeBlob(blob:Blob):Promise<void>{const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).put(blob,KEY);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error??new Error("Cannot save model cache."));};});}
 async function checkStorage():Promise<void>{if(!navigator.storage?.estimate)throw new Error("Cannot verify free local storage; download stopped.");const s=await navigator.storage.estimate();if(typeof s.quota!=="number"||typeof s.usage!=="number")throw new Error("Free storage is unknown; download stopped.");if(s.quota-s.usage<MAIA3_MODEL_BYTES*1.2)throw new Error("Insufficient verified free storage for the model plus working space.");}
+async function verifyPublicFreeModelSource():Promise<void>{
+ const url=new URL(MAIA3_METADATA_URL);
+ assertFreeOnlyAction({kind:"public-model-metadata-check",host:url.hostname,estimatedCostUsd:0,requiresPayment:false,paidProvider:false,publicUngated:true,usageWithinFreeTier:true});
+ const response=await fetch(MAIA3_METADATA_URL,{method:"GET",redirect:"follow",cache:"no-store"});
+ if(!response.ok)throw new Error("Could not verify the public model's free access status (HTTP "+response.status+"). Download stopped.");
+ if(!isFreeOnlyHost(new URL(response.url).hostname))throw new Error("Free-only lock blocked the model metadata redirect.");
+ const info=await response.json() as {sha?:string;gated?:boolean;private?:boolean;cardData?:{license?:string};siblings?:Array<{rfilename?:string;size?:number;lfs?:{size?:number}}>} ;
+ if(info.sha!==MAIA3_REVISION||info.gated!==false||info.private!==false)throw new Error("The pinned model revision is no longer verified as public and ungated. Download stopped.");
+ if(info.cardData?.license!=="agpl-3.0")throw new Error("The model license metadata changed or is unavailable. Download stopped for review.");
+ const file=info.siblings?.find(item=>item.rfilename==="maia3_79m_int32.onnx");
+ if((file?.lfs?.size??file?.size)!==MAIA3_MODEL_BYTES)throw new Error("The pinned model file size could not be verified. Download stopped.");
+}
 async function download(onProgress:DownloadProgress):Promise<Blob>{
  const source=new URL(MAIA3_MODEL_URL);assertFreeOnlyAction({kind:"public-static-model-download",host:source.hostname,estimatedCostUsd:0,requiresPayment:false,paidProvider:false,publicUngated:true,usageWithinFreeTier:true});
+ await verifyPublicFreeModelSource();
  await checkStorage();const response=await fetch(MAIA3_MODEL_URL,{method:"GET",redirect:"follow",cache:"no-store"});
  if(!response.ok)throw new Error("Model download failed: HTTP "+response.status+".");
  const host=new URL(response.url).hostname;if(!isFreeOnlyHost(host))throw new Error("Free-only lock blocked redirected host "+host+".");
