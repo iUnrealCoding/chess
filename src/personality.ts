@@ -49,9 +49,9 @@ export function learnFromGame(profile: HumanProfile, observations: GameObservati
   const blend = (oldValue: number, value: number) => oldValue + (value - oldValue) / Math.min(12, nextCount);
   const weights = {
     attacking: profile.styleWeights?.attacking ?? 0.2,
-    positional: profile.styleWeights?.positional ?? 0.3,
+    positional: profile.styleWeights?.positional ?? 0.25,
     technical: profile.styleWeights?.technical ?? 0.2,
-    universal: profile.styleWeights?.universal ?? 0.3
+    universal: profile.styleWeights?.universal ?? 0.35
   };
   if (observations.aiStyle && observations.aiStyle !== "adaptive") {
     const key = observations.aiStyle as keyof typeof weights;
