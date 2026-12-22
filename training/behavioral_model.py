@@ -8,7 +8,7 @@ from pathlib import Path
 import chess, chess.pgn
 import torch
 from torch import nn
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 
 MAX_PLIES=512
 def board_tensor(board):
@@ -54,7 +54,7 @@ class HumanPGN(Dataset):
                         label=move.from_square*64+move.to_square
                         outcome=result_for_side(h.get("Result","*"),side)
                         hist_pad=([4096]*max(0,MAX_PLIES-len(hist)))+hist[-MAX_PLIES:]
-                        think_pad=([-1.]*max(0,32-len(think_hist)))+think_hist[-32:]
+                        think_pad=([-1.]*max(0,MAX_PLIES-len(think_hist)))+think_hist[-MAX_PLIES:]
                         after=annotated_clock(node);elapsed=-1.
                         if after is not None:
                             before=prev_clocks[side_idx]
@@ -77,9 +77,9 @@ class HumanPGN(Dataset):
 class ThreeHeadHumanModel(nn.Module):
     def __init__(self,width=256,layers=4):
         super().__init__()
-        self.square=nn.Embedding(13,width);self.move=nn.Embedding(4097,width)
+        self.square=nn.Embedding(13,width);self.move=nn.Embedding(4097,width);self.think_input=nn.Linear(1,width)
         self.position=nn.Embedding(64+MAX_PLIES+1,width)
-        self.meta=nn.Sequential(nn.Linear(8,width),nn.GELU(),nn.Linear(width,width))
+        self.meta=nn.Sequential(nn.Linear(7,width),nn.GELU(),nn.Linear(width,width))
         layer=nn.TransformerEncoderLayer(width,8,width*4,batch_first=True,norm_first=True)
         self.encoder=nn.TransformerEncoder(layer,layers)
         self.shared=nn.Sequential(nn.LayerNorm(width),nn.Linear(width,width),nn.GELU())
@@ -89,7 +89,7 @@ class ThreeHeadHumanModel(nn.Module):
         meta=torch.cat([ratings/2800,base[:,None]/7200,increment[:,None]/60,
             clocks.clamp(min=0)/7200,think.clamp(min=0).mean(-1,keepdim=True)/120,
             side.float()[:,None]],dim=-1)
-        tokens=torch.cat([pieces,hist,self.meta(meta)[:,None,:]],dim=1)
+        hist=hist+self.think_input(torch.where(think<0,-torch.ones_like(think),think/3600).unsqueeze(-1))\n        tokens=torch.cat([pieces,hist,self.meta(meta)[:,None,:]],dim=1)
         positions=torch.arange(tokens.shape[1],device=board.device).unsqueeze(0)
         tokens=tokens+self.position(positions)
         mask=torch.cat([torch.zeros((len(board),64),dtype=torch.bool,device=board.device),
@@ -101,7 +101,7 @@ class ThreeHeadHumanModel(nn.Module):
 
 def train(args):
     torch.manual_seed(args.seed);random.seed(args.seed)
-    ds=HumanPGN([Path(p) for p in args.pgn]);loader=DataLoader(ds,batch_size=args.batch_size,shuffle=True)
+    ds=HumanPGN([Path(p) for p in args.pgn])\n    # Keep the full 600–2800 conditioning range while emphasizing the 2000–2200 target cohort.\n    weights=[0.25+torch.exp(torch.tensor(-0.5*((sum(r["ratings"])/2-2100)/250)**2)).item() for r in ds.rows]\n    sampler=WeightedRandomSampler(weights,num_samples=len(weights),replacement=True)\n    loader=DataLoader(ds,batch_size=args.batch_size,sampler=sampler)
     model=ThreeHeadHumanModel().to(args.device);opt=torch.optim.AdamW(model.parameters(),lr=args.lr)
     model.train()
     for epoch in range(args.epochs):
