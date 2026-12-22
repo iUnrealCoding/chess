@@ -52,7 +52,7 @@ export function chooseHumanMove(
     const loss = evaluationLoss(best, line);
     if (!Number.isFinite(loss) || loss > tolerance) return [];
     if (best.mate !== null && line.mate !== null && Math.sign(best.mate) !== Math.sign(line.mate)) return [];
-    const features = inspectMove(fen, uci, previousMoves, personality, plans);
+    const features = inspectMove(fen, uci, previousMoves, personality, plans, best.score);
     return [{ ...features, scoreLoss: loss }];
   });
   if (!candidates.length) return best.pv[0] ?? null;
@@ -89,7 +89,8 @@ function inspectMove(
   uci: string,
   previousMoves: string[],
   personality: ReturnType<typeof derivePersonality>,
-  plans: ReturnType<typeof identifyStrategicPlans>
+  plans: ReturnType<typeof identifyStrategicPlans>,
+  positionScore: number
 ): MoveFeatures {
   const chess = new Chess(fen);
   const side = chess.turn();
@@ -143,8 +144,19 @@ function inspectMove(
     }
     const repeatedPieceMoves = previousMoves.slice(-6).filter(previous => previous.slice(0,2) === from).length;
     naturalness -= repeatedPieceMoves * 0.55;
-    const opponentCaptures = personality.riskTolerance;
-    practical += move.captured ? 0.3 + opponentCaptures * 0.25 : 0;
+    practical += move.captured ? 0.3 + personality.riskTolerance * 0.25 : 0;
+    const forcingMove = Boolean(move.captured) || move.san.includes("+") || move.san.includes("#");
+    if (positionScore > 150) {
+      // A player who is clearly better often values clean conversion over needless chaos.
+      if (move.captured) practical += personality.simplificationBias * 0.75;
+      if (!forcingMove) practical += personality.positionalPatience * 0.25;
+    } else if (positionScore < -150) {
+      // When worse, practical chances and active counterplay become more valuable.
+      if (forcingMove) practical += personality.riskTolerance * 0.85;
+      else practical -= personality.riskTolerance * 0.18;
+    } else if (!forcingMove) {
+      practical += personality.positionalPatience * 0.2;
+    }
     if (personality.style === "attacking") {
       naturalness += move.san.includes("+") ? 1.1 : 0;
       practical += personality.aggression * (move.captured ? 0.15 : 0.05);
