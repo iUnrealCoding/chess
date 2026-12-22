@@ -101,6 +101,17 @@ describe("humanized chess foundations", () => {
     expect(identifyOpening(chess.pgn()).name).toBe("Italian Game");
   });
 
+  it("does not train or count the profile from an abandoned game", () => {
+    const memory=archiveGame(emptyMemory(),{
+      id:"abandoned",playedAt:"2026-01-01T00:00:00.000Z",pgn:"",result:"*",aiScore:0,
+      engineTargetElo:1800,humanSide:"w",timeControl:"rapid",style:"adaptive",opening:"Italian Game",plies:8,notes:[]
+    });
+    expect(memory.games).toHaveLength(1);
+    expect(memory.profile.games).toBe(0);
+    expect(memory.profile.recentResults).toHaveLength(0);
+    expect(memory.profile.preferredOpenings).toEqual({});
+  });
+
   it("archives completed games without exceeding the memory model", () => {
     const memory = archiveGame(emptyMemory(), {
       id: "test-game",
