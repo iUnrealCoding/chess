@@ -30,7 +30,7 @@ const glyph: Record<string,string> = {
 };
 
 function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char] ?? char));
+  return value.replace(/[&<>"']/g, char => (({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" } as Record<string,string>)[char] ?? char));
 }
 function formatTime(ms: number): string {
   const safe = Math.max(0, ms);
@@ -142,7 +142,7 @@ async function aiMove() {
     const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), game.history());
     if (uci) {
       const explanation = explainHumanMove(game.fen(),uci);
-      game.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] });
+      game.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] as "q" | "r" | "b" | "n" | undefined });
       clock.blackMs += clock.incrementMs;
       clock.active = "w";
       lastAnalysis = `${explanation} Compared ${lines.length} strong candidate lines; search budget ${(budget/1000).toFixed(1)}s. The human-style choice stayed within its evaluation-loss limit.`;
