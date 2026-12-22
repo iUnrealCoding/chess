@@ -114,3 +114,5 @@ This creates `Humanized-Chess-iOS-unsigned.ipa` for the iOS device architecture.
 After sideloading, open the Humanized Chess app once, then enable Humanized Chess in iPhone Settings > Apps > Safari > Extensions (the exact menu wording can vary by iOS version). Open Safari, tap the Extensions menu, and launch Humanized Chess. Download Maia3 once from inside the extension; the 156 MB model is stored locally. No paid inference or hosted compute is introduced.
 
 The IPA is a build artifact, not proof of device compatibility. Real iPhone testing is still required for Safari popup lifecycle, local model download/cache, WebGPU-to-WASM fallback, touch interaction, clocks while the popup is dismissed, and memory use on the target device.
+
+The unsigned iOS Safari IPA is published by GitHub Actions to `releases/Humanized-Chess-iOS-unsigned.ipa` on this branch after archive validation.
