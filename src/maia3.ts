@@ -43,6 +43,7 @@ async function download(onProgress:DownloadProgress,signal?:AbortSignal):Promise
 export class Maia3Model{
  private session:ort.InferenceSession|null=null;private loading:Promise<void>|null=null;private provider:"webgpu"|"wasm"|null=null;
  get isReady():boolean{return this.session!==null;}
+ get executionProvider():"webgpu"|"wasm"|null{return this.provider;}
  async loadCached():Promise<boolean>{if(this.session)return true;await removeLegacyCache();const blob=await readBlob();if(!blob)return false;if(blob.size!==MAIA3_MODEL_BYTES){await this.clearCachedModel();return false;}try{await this.loadBlob(blob);return true;}catch(error){try{await this.clearCachedModel();}catch{}throw error;}}
  async downloadAndLoad(onProgress:DownloadProgress,signal?:AbortSignal):Promise<void>{if(this.session)return;await removeLegacyCache();const blob=await download(onProgress,signal);if(signal?.aborted)throw new DOMException("Model download cancelled.","AbortError");try{await this.loadBlob(blob);}catch(error){try{await this.clearCachedModel();}catch{}throw error;}}
  private async validateSession(session:ort.InferenceSession):Promise<void>{
