@@ -60,7 +60,7 @@ let visualTurn:"w"|"b"="w";
 let boardMonitoringEnabled=false;
 void chrome.storage.local.get("humanizedChessDetectedBoard").then(data=>{detectedBoardState=data.humanizedChessDetectedBoard??null;render();}).catch(()=>undefined);
 setInterval(()=>{if(boardMonitoringEnabled&&!boardAnalysisBusy&&!autoPlayBusy)void detectCurrentBoard();},1800);
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.humanizedChessDetectedBoard){const next=changes.humanizedChessDetectedBoard.newValue as DetectedBoardState|null;if(detectedBoardState?.source==="visual"&&next?.origin===detectedBoardState.origin&&next?.source!=="visual")return;const changed=next?.fen!==detectedBoardState?.fen||next?.status!==detectedBoardState?.status;detectedBoardState=next;if(changed)render();if(changed&&autoPlayEnabled)void maybeAutoPlayDetectedPosition();}});
+chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.humanizedChessDetectedBoard){const next=changes.humanizedChessDetectedBoard.newValue as DetectedBoardState|null;if(detectedBoardState?.source==="visual"&&next?.origin===detectedBoardState.origin&&next?.source!=="visual")return;const changed=next?.fen!==detectedBoardState?.fen||next?.status!==detectedBoardState?.status;detectedBoardState=next;if(changed){render();void chrome.tabs.query({active:true,lastFocusedWindow:true}).then(tabs=>{if(tabs[0]?.id)chrome.tabs.sendMessage(tabs[0].id!,{type:"HC_CLEAR_SUGGESTION"}).catch(()=>undefined);});}if(changed&&autoPlayEnabled)void maybeAutoPlayDetectedPosition();}});
 
 const ACTIVE_SESSION_KEY="humanizedChess.activeGame.v1";
 type ActiveSession={
