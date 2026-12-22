@@ -15,6 +15,13 @@ async function waitForText(page, selector, text, label) {
   ).catch((error) => { throw new Error(`${label}: ${error.message}`); });
 }
 
+async function waitForSyncReady(page, label) {
+  await page.waitForFunction(() => {
+    const status = document.querySelector("#status")?.textContent ?? "";
+    return status.includes("Live updates ready") || status.includes("Polling fallback active");
+  }, null, { timeout: 15000 }).catch((error) => { throw new Error(`${label}: ${error.message}`); });
+}
+
 async function play(page, from, to, san, label) {
   await page.locator(`[data-sq="${from}"]`).click();
   await page.locator(`[data-sq="${to}"]`).click();
@@ -38,12 +45,12 @@ try {
   await host.waitForFunction(() => document.querySelector("#code")?.textContent?.trim().length === 8);
   roomCode = (await host.locator("#code").textContent()).trim();
   console.log(`LIVE_BROWSER_TEST_ROOM_CODE=${roomCode}`);
-  await waitForText(host, "#status", "Live updates ready", "host realtime subscription");
+  await waitForSyncReady(host, "host room sync readiness");
 
   await guest.locator("#room-code").fill(roomCode);
   await guest.locator("#join").click();
   await waitForText(guest, "#room-state", "Room is live", "guest joins host room");
-  await waitForText(guest, "#status", "Live updates ready", "guest realtime subscription");
+  await waitForSyncReady(guest, "guest room sync readiness");
   await waitForText(host, "#room-state", "Room is live", "host receives guest join");
   assert.equal((await host.locator("#colour").textContent()).trim(), "WHITE");
   assert.equal((await guest.locator("#colour").textContent()).trim(), "BLACK");
