@@ -56,6 +56,7 @@ For every time control and strength setting:
 - Measure peak memory during model download and session creation on supported Chrome hardware. The stream-to-Blob-to-session path has not yet been profiled under constrained memory.
 - Add automated browser-level extension tests for board interaction, promotion, clocks, persistence, download cancellation and runtime recovery. Current CI is unit/build/package validation, not a full MV3 browser test.
 
+- Commit a dependency lockfile and switch CI from `npm install` to `npm ci` so production builds are reproducible.
 - Confirm Stockfish.js GPL-3.0 source and corresponding notices for the exact distributed build.
 - Choose and add an explicit license for original application code.
 - Complete CI successfully.
