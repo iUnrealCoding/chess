@@ -35,6 +35,8 @@ let clock: ClockState = createClock(TIME_CONTROLS.rapid);
 let timeControlName = "rapid";
 let flaggedSide: "w" | "b" | null = null;
 let resignedSide: "w" | "b" | null = null;
+let drawAgreed = false;
+let drawOfferPending = false;
 let archived = false;
 let isPrivateGame = true;
 let gameStarted = false;
@@ -62,6 +64,7 @@ function formatTime(ms: number): string {
   return minutes > 0 ? `${minutes}:${String(seconds).padStart(2,"0")}` : `${seconds}.${tenths}`;
 }
 function currentResult(): "1-0" | "0-1" | "1/2-1/2" | "*" {
+  if (drawAgreed) return "1/2-1/2";
   if (resignedSide) return resignedSide === "w" ? "0-1" : "1-0";
   if (flaggedSide) {
     if (game.isInsufficientMaterial()) return "1/2-1/2";
@@ -79,6 +82,7 @@ function evaluationLabel(): string {
 }
 function evaluationWidth(): number { return Math.max(2,Math.min(98,50+(evalScoreCp??0)/20)); }
 function gameStatus(): string {
+  if (drawAgreed) return "Draw agreed";
   if (resignedSide) return resignedSide === "w" ? "White resigned" : "Black resigned";
   if (flaggedSide) return flaggedSide === "w" ? "White ran out of time" : "Black ran out of time";
   if (game.isCheckmate()) return `Checkmate. ${game.turn() === "w" ? "Black" : "White"} wins.`;
@@ -126,7 +130,7 @@ function render() {
       <label>Your colour<select id="human-side" ${isPrivateGame && gameStarted && game.history().length>0 ? "disabled" : ""}><option value="w">White</option><option value="b">Black</option></select></label>
       <label>Playing identity<select id="style"><option value="adaptive">Adaptive</option><option value="universal">Universal</option><option value="attacking">Attacking</option><option value="positional">Positional</option><option value="technical">Technical</option></select></label>
       <label>Time control<select id="time-control" ${isPrivateGame && gameStarted && game.history().length>0 ? "disabled" : ""}><option value="bullet">Bullet · 1+0</option><option value="blitz">Blitz · 3+2</option><option value="rapid">Rapid · 10+5</option><option value="classical">Classical · 30+10</option></select></label>
-      <div class="actions"><button id="new-game" class="primary">New game</button><button id="undo">Undo turn</button><button id="resign">Resign</button><button id="analyse">Analyse</button></div>
+      <div class="actions"><button id="new-game" class="primary">New game</button><button id="undo">Undo turn</button><button id="resign">Resign</button><button id="offer-draw">Offer draw</button><button id="analyse">Analyse</button></div>
       <div class="actions"><button id="export-pgn">Export PGN</button><button id="import-pgn">Import PGN</button><button id="export-memory">Export memory</button><button id="reset-learning">Reset learning</button></div>
       <input id="pgn-file" type="file" accept=".pgn,.txt,text/plain" hidden>
     </section>
@@ -162,6 +166,7 @@ function render() {
   document.querySelector("#new-game")!.addEventListener("click", newGame);
   document.querySelector("#undo")!.addEventListener("click", undo);
   document.querySelector("#resign")!.addEventListener("click", resignHuman);
+  document.querySelector("#offer-draw")!.addEventListener("click", offerDraw);
   document.querySelector("#analyse")!.addEventListener("click", analyse);
   document.querySelector("#export-pgn")!.addEventListener("click", exportPgn);
   document.querySelector("#import-pgn")!.addEventListener("click", () => document.querySelector<HTMLInputElement>("#pgn-file")!.click());
@@ -173,7 +178,7 @@ function render() {
 }
 
 function onSquare(square: string) {
-  if (busy || (isPrivateGame && !gameStarted) || game.isGameOver() || flaggedSide || resignedSide || game.turn()!==humanSide) return;
+  if (busy || (isPrivateGame && !gameStarted) || game.isGameOver() || flaggedSide || resignedSide || drawAgreed || game.turn()!==humanSide) return;
   if (gameStarted && clockRemaining(humanSide)<=0) { flaggedSide=humanSide; void finishGame(); render(); return; }
   if (selected) {
     const move = game.moves({ square: selected as never, verbose: true }).find(candidate => candidate.to===square);
@@ -221,7 +226,7 @@ async function verifyCandidateWithMaia(historyUci:string[],candidate:{uci:string
 }
 
 async function aiMove() {
-  if (!isPrivateGame || !gameStarted || game.isGameOver() || flaggedSide || resignedSide) return;
+  if (!isPrivateGame || !gameStarted || game.isGameOver() || flaggedSide || resignedSide || drawAgreed) return;
   if (!maia.isReady) { lastAnalysis="Maia3 79M is not loaded. Download the model before starting a game."; render(); return; }
   busy=true;
   const aiSide=game.turn();
@@ -239,6 +244,13 @@ async function aiMove() {
     const temperature=Math.max(.85,Math.min(1.3,styleTemperature*gameDayTemperature+(tiltMovesRemaining>0 ? 0.08 : 0)+(fatigue*.08)+(remainingBeforeThink<=30000 ? 0.15 : 0)+(opponentRemaining<=30000 ? 0.04 : 0)));
     const prediction=await maia.predict(historyUci,elo,opponentElo,temperature);
     const forcingCounterplay=game.moves({verbose:true}).some(move=>Boolean(move.captured)||move.san.includes("+")||Boolean(move.promotion));
+    if(drawOfferPending){
+      drawOfferPending=false;
+      if(prediction.wdl.draw>=.58&&Math.abs(prediction.wdl.win-prediction.wdl.loss)<.20){
+        drawAgreed=true;lastAnalysis="The AI accepts the draw offer based on its local position estimate.";await finishGame();return;
+      }
+      lastAnalysis="The AI declines the draw offer and continues the game.";
+    }
     if(isClearlyResignable(prediction.wdl,forcingCounterplay,opponentRemaining)){
       resignedSide=aiSide;lastAnalysis="Maia3 assesses no practical counterplay and a near-certain loss. The AI resigns.";await finishGame();return;
     }
@@ -402,7 +414,7 @@ function newGame() {
   game.header("Black",humanSide==="b"?"You":"Humanized Chess AI");
   game.header("Result","*");
   selected=null;
-  flaggedSide=null;resignedSide=null;
+  flaggedSide=null;resignedSide=null;drawAgreed=false;drawOfferPending=false;
   archived=false;
   isPrivateGame=true;
   gameStarted=true;
@@ -422,6 +434,13 @@ function resignHuman() {
   render();
 }
 
+function offerDraw() {
+  if(!isPrivateGame||!gameStarted||busy||archived||game.isGameOver()||flaggedSide||resignedSide||drawAgreed||drawOfferPending||game.turn()!==humanSide)return;
+  drawOfferPending=true;
+  lastAnalysis="Draw offer sent. The AI will consider it on its next turn.";
+  render();
+}
+
 function undo() {
   if (busy || archived || !game.history().length) return;
   const plies=game.history().length;
@@ -429,7 +448,7 @@ function undo() {
   if (plies>=2) game.undo();
   selected=null;
   evalScoreCp=null; evalMate=null;
-  flaggedSide=null;resignedSide=null;
+  flaggedSide=null;resignedSide=null;drawAgreed=false;drawOfferPending=false;
   archived=false;
   clock=createClock(TIME_CONTROLS[timeControlName]);
   clock.active=game.turn();
@@ -516,7 +535,7 @@ async function importPgn(event: Event) {
     evalScoreCp=null; evalMate=null;
     isPrivateGame=false;
     gameStarted=false;
-    flaggedSide=null; resignedSide=null; archived=false; selected=null; clock.active=null;
+    flaggedSide=null; resignedSide=null; drawAgreed=false; drawOfferPending=false; archived=false; selected=null; clock.active=null;
     lastAnalysis="PGN imported locally. You can review the position, export it, or start a new private game.";
     render();
   } catch (error) { lastAnalysis=`Could not import PGN: ${String(error)}`; render(); }
@@ -527,7 +546,7 @@ function loadArchivedGame(id: string) {
   try {
     const loaded=new Chess();
     loaded.loadPgn(archivedGame.pgn);
-    game=loaded; evalScoreCp=null; evalMate=null; isPrivateGame=false; gameStarted=false; selected=null; flaggedSide=null; resignedSide=null; archived=true; clock.active=null;
+    game=loaded; evalScoreCp=null; evalMate=null; isPrivateGame=false; gameStarted=false; selected=null; flaggedSide=null; resignedSide=null; drawAgreed=false; drawOfferPending=false; archived=true; clock.active=null;
     lastAnalysis=`Loaded archived game: ${archivedGame.opening} · ${archivedGame.result}`;
     render();
   } catch { lastAnalysis="This archived game could not be loaded."; render(); }
