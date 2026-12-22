@@ -1,0 +1,21 @@
+{
+  "name": "humanized-chess",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "engine:copy": "node scripts/copy-engine.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run engine:copy && npm run typecheck && vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "stockfish": "^19.0.2"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.316",
+    "typescript": "^5.8.3",
+    "vite": "^6.2.0"
+  }
+}
