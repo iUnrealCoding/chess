@@ -58,7 +58,8 @@ let autoPlayBusy=false;
 let lastAutoPlayedFen="";
 let visualTurn:"w"|"b"="w";
 void chrome.storage.local.get("humanizedChessDetectedBoard").then(data=>{detectedBoardState=data.humanizedChessDetectedBoard??null;render();}).catch(()=>undefined);
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.humanizedChessDetectedBoard){detectedBoardState=changes.humanizedChessDetectedBoard.newValue??null;render();if(autoPlayEnabled)void maybeAutoPlayDetectedPosition();}});
+setInterval(()=>{if(detectedBoardState?.status==="live"&&!boardAnalysisBusy&&!autoPlayBusy)void detectCurrentBoard();},1800);
+chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.humanizedChessDetectedBoard){const next=changes.humanizedChessDetectedBoard.newValue as DetectedBoardState|null;const changed=next?.fen!==detectedBoardState?.fen||next?.status!==detectedBoardState?.status;detectedBoardState=next;if(changed)render();if(changed&&autoPlayEnabled)void maybeAutoPlayDetectedPosition();}});
 
 const ACTIVE_SESSION_KEY="humanizedChess.activeGame.v1";
 type ActiveSession={
@@ -274,14 +275,17 @@ async function detectCurrentBoard():Promise<void>{
     const screenshot=await chrome.tabs.captureVisibleTab(tab.windowId,{format:"png"});
     const domState=(await chrome.storage.local.get("humanizedChessDetectedBoard")).humanizedChessDetectedBoard as DetectedBoardState|null;
     const previous=detectedBoardState;
-    const turn=domState?.status==="live"&&Date.now()-domState.updatedAt<5000?domState.turn:(previous?.source==="visual"&&previous.fen.split(" ")[0]!==visual.placement?previous.turn==="w"?"b":"w":previous?.turn??visualTurn);
+    let turn=domState?.status==="live"&&Date.now()-domState.updatedAt<5000?domState.turn:(previous?.turn??visualTurn);
     const visual=await recognizeVisibleBoard(screenshot,turn);
+    if(previous?.source==="visual"&&previous.fen.split(" ")[0]!==visual?.placement)turn=previous.turn==="w"?"b":"w";
     if(!visual)throw new Error("No 2D chessboard was found in the visible tab.");
     if(!visual.reliable)throw new Error("The board was found, but visual confidence is too low ("+(visual.minConfidence*100).toFixed(0)+"% weakest square). Make sure the full board is visible and scan again.");
     const bitmap=await createImageBitmap(await (await fetch(screenshot)).blob());
-    const scaleX=innerWidth/bitmap.width,scaleY=innerHeight/bitmap.height;bitmap.close();
+    const viewportResult=await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>({width:window.innerWidth,height:window.innerHeight})});
+    const viewport=viewportResult[0]?.result??{width:bitmap.width,height:bitmap.height};
+    const scaleX=viewport.width/bitmap.width,scaleY=viewport.height/bitmap.height;bitmap.close();
     const rect={x:visual.corners.x*scaleX,y:visual.corners.y*scaleY,width:visual.corners.width*scaleX,height:visual.corners.height*scaleY};
-    detectedBoardState={version:2,origin:new URL(tab.url!).origin,url:tab.url!,fen:visual.fen,turn,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,orientation:visual.orientation,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual"};
+    detectedBoardState={version:2,origin:new URL(tab.url!).origin,url:tab.url!,fen:visual.fen.replace(/ [wb] /," "+turn+" "),turn,pieceCount:visual.placement.replace(/[^prnbqkPRNBQK]/g,"").length,status:"live",updatedAt:Date.now(),boardRect:rect,orientation:visual.orientation,meanConfidence:visual.meanConfidence,minConfidence:visual.minConfidence,source:"visual"};
     await chrome.storage.local.set({humanizedChessDetectedBoard:detectedBoardState});
     await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_VISUAL_BOARD_RECT",rect,orientation:visual.orientation});
     lastAnalysis="Visual board recognized locally · "+(visual.meanConfidence*100).toFixed(0)+"% average confidence · "+(turn==="w"?"White":"Black")+" to move.";
