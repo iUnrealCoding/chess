@@ -127,7 +127,7 @@ function render() {
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
     <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
     <section class="clocks"><div class="clock-card ${clock.active===humanSide?"active":""}"><small>YOU · ${humanSide==="w"?"WHITE":"BLACK"}</small><strong id="white-clock">${formatTime(humanSide==="w"?clock.whiteMs:clock.blackMs)}</strong></div><div class="clock-card ${clock.active!==humanSide && clock.active!==null?"active":""}"><small>AI · ${humanSide==="w"?"BLACK":"WHITE"}</small><strong id="black-clock">${formatTime(humanSide==="w"?clock.blackMs:clock.whiteMs)}</strong></div></section>
-    <section class="panel maia-panel"><div class="panel-title">Primary move model · Maia3 79M</div><div id="maia-status" class="analysis">${escapeHtml(maiaStatus)}</div><div class="model-progress"><div id="maia-progress" style="width:${maiaProgress}%"></div></div><div class="actions"><button id="maia-download" class="primary" ${maiaBusy||maia.isReady?"disabled":""}>${maia.isReady?"Maia3 loaded locally":maiaBusy?"Preparing Maia3…":"Download Maia3 79M · 156 MB"}</button>${!maiaBusy&&!maia.isReady?'<button id="maia-load-cache">Load cached model</button>':""}<button id="maia-remove" ${maiaBusy?"disabled":""}>Remove cached model</button>${maiaBusy?'<button id="maia-cancel">Cancel download</button>':""}</div><div class="muted">Free-only lock: ${FREE_ONLY_RULES.enabled?"ACTIVE":"BLOCKED"}. No paid inference, API keys, subscriptions, trials or hosted compute. The only network action is this optional public model download. It uses about 156 MB of data; your internet provider may charge for data usage.</div></section>\n    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
+    <section class="panel maia-panel"><div class="panel-title">Primary move model · Maia3 79M</div><div id="maia-status" class="analysis">${escapeHtml(maiaStatus)}</div><div class="model-progress"><div id="maia-progress" style="width:${maiaProgress}%"></div></div><div class="actions"><button id="maia-download" class="primary" ${maiaBusy||maia.isReady?"disabled":""}>${maia.isReady?"Maia3 loaded locally":maiaBusy?"Preparing Maia3…":"Download Maia3 79M · 156 MB"}</button>${!maiaBusy&&!maia.isReady?'<button id="maia-load-cache">Load cached model</button>':""}<button id="maia-remove" ${maiaBusy?"disabled":""}>Remove cached model</button>${modelDownloadController?'<button id="maia-cancel">Cancel download</button>':""}</div><div class="muted">Free-only lock: ${FREE_ONLY_RULES.enabled?"ACTIVE":"BLOCKED"}. No paid inference, API keys, subscriptions, trials or hosted compute. The only network action is this optional public model download. It uses about 156 MB of data; your internet provider may charge for data usage.</div></section>\n    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
     <section class="board" aria-label="Chessboard">${renderBoard()}</section>
     <section class="controls">
       <label>AI rating · Lichess <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>\n      <label>Opponent rating · Lichess <input id="opponent-elo" type="number" min="600" max="2800" step="25" value="${opponentElo}"></label>
@@ -410,6 +410,7 @@ async function removeMaiaModel(){
 async function finishGame() {
   if (archived || !isPrivateGame) return;
   archived=true;
+  aiError=false;
   clock.active=null;
   const result=currentResult();
   game.header("Result",result);
@@ -590,6 +591,7 @@ async function importPgn(event: Event) {
     const imported=new Chess();
     imported.loadPgn(pgn);
     game=imported;
+    aiError=false;
     clockHistory=[];
     evalScoreCp=null; evalMate=null;
     isPrivateGame=false;
@@ -607,7 +609,7 @@ function loadArchivedGame(id: string) {
   try {
     const loaded=new Chess();
     loaded.loadPgn(archivedGame.pgn);
-    game=loaded; clockHistory=[]; evalScoreCp=null; evalMate=null; isPrivateGame=false; gameStarted=false; selected=null; flaggedSide=null; resignedSide=null; drawAgreed=false; drawOfferPending=false; archived=true; clock.active=null;
+    game=loaded; aiError=false; clockHistory=[]; evalScoreCp=null; evalMate=null; isPrivateGame=false; gameStarted=false; selected=null; flaggedSide=null; resignedSide=null; drawAgreed=false; drawOfferPending=false; archived=true; clock.active=null;
     lastAnalysis=`Loaded archived game: ${archivedGame.opening} · ${archivedGame.result}`;
     render();
   } catch { lastAnalysis="This archived game could not be loaded."; render(); }
