@@ -101,6 +101,8 @@ The external-game tracker is deliberately isolated by browser tab ID and origin.
 Manual browser checks still required before describing autonomous play as production-ready:
 
 1. Open a normal 2D chess game in one tab, open the extension panel, scan, and confirm the detected side to move.
+2. Confirm player-color metadata is detected when the site exposes it. On a site without explicit player-color metadata, leave Color to play as on Auto-detect and verify auto-play refuses to start; choose White or Black manually and verify the selection is honored.
+3. Start as White, then repeat as Black. Confirm the extension never moves when the opponent is to move. Start a new game with the opposite player color and verify auto-play stops if the site's explicit player-color metadata changes.
 2. Request a suggestion and verify that the cyan source/destination arrow overlays the actual board squares.
 3. Enable auto-play for the side controlled by Maia3. Confirm that the move appears on the site and that the observed board matches the expected post-move position.
 4. Switch to another tab during a game. Auto-play must stop immediately and must not act in the second tab.
