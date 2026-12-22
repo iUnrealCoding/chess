@@ -5,6 +5,7 @@ export type ArchivedGame = {
   playedAt: string;
   pgn: string;
   result: "1-0" | "0-1" | "1/2-1/2" | "*";
+  aiScore: number;
   opponentElo: number;
   style: string;
   opening: string;
@@ -54,7 +55,7 @@ export function archiveGame(memory: AppMemory, game: ArchivedGame): AppMemory {
   const games = [...memory.games, game].slice(-MAX_GAMES);
   const profile = { ...memory.profile, games: memory.profile.games + 1 };
   if (game.result !== "*") {
-    profile.recentResults = [...profile.recentResults, game.result === "1/2-1/2" ? 0.5 : game.result === "0-1" ? 1 : 0].slice(-30);
+    profile.recentResults = [...profile.recentResults, game.aiScore].slice(-30);
   }
   if (game.opening) {
     profile.preferredOpenings = { ...profile.preferredOpenings, [game.opening]: (profile.preferredOpenings[game.opening] ?? 0) + 1 };
@@ -81,9 +82,11 @@ export async function loadSettings(): Promise<AppSettings> {
   const stored=await chrome.storage.local.get(SETTINGS_KEY);
   const value=stored[SETTINGS_KEY] as Partial<AppSettings> | undefined;
   const defaults=defaultSettings();
+  const savedElo=Number(value?.elo ?? defaults.elo);
+  const styles=["adaptive","attacking","positional","technical","universal"];
   return {
-    elo:Math.max(1400,Math.min(2200,Number(value?.elo ?? defaults.elo))),
-    style:value?.style ?? defaults.style,
+    elo:Number.isFinite(savedElo)?Math.max(1400,Math.min(2200,savedElo)):defaults.elo,
+    style:styles.includes(value?.style ?? "") ? value!.style! : defaults.style,
     humanSide:value?.humanSide === "b" ? "b" : "w",
     timeControlName:value?.timeControlName && value.timeControlName in {bullet:1,blitz:1,rapid:1,classical:1}
       ? value.timeControlName : defaults.timeControlName
