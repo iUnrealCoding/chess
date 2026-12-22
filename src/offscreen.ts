@@ -61,8 +61,8 @@ async function processTick(tick: Tick): Promise<Record<string, unknown>> {
   busy = true;
   try {
     const dom = tick.domState;
-    const domFresh = dom?.tabId === config.tabId && dom.origin === config.origin
-      && typeof dom.updatedAt === "number" && Date.now() - dom.updatedAt < 2800;
+    const domFresh = dom?.tabId === config.tabId && dom?.origin === config.origin
+      && typeof dom?.updatedAt === "number" && Date.now() - dom.updatedAt < 2800;
     const domTurn = domFresh && dom?.source === "dom" ? dom?.turn ?? null : null;
     const domPlayerColor = domFresh && (dom?.playerColor === "w" || dom?.playerColor === "b") ? dom?.playerColor ?? null : null;
     if (domPlayerColor && domPlayerColor !== config.side) {
