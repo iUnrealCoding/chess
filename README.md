@@ -20,6 +20,21 @@ A local-first Chromium Manifest V3 side-panel extension for private chess games,
 - Match-based performance estimation with sample-size and uncertainty reporting.
 - No third-party live-game inspection, overlays, move injection or online-game assistance.
 
+## Online chess test site
+
+A free-tier two-player room prototype is deployed at [humanized-chess-online.vercel.app](https://humanized-chess-online.vercel.app). Rooms use short invite codes and Supabase Realtime to synchronize board state and moves. The website is separate from the local Maia3 extension.
+
+The online room service uses the existing Supabase project selected for this test. Before the first player can create a room, enable **Anonymous Sign-Ins** under Supabase Dashboard → Authentication → Providers. No email address is required. The public browser key is a publishable key; database access is restricted by row-level security. The move RPC serializes turns, but this prototype does not yet perform authoritative server-side chess legality validation and is not suitable for competitive or rated play.
+
+### Allow the website in the extension
+
+1. Build and load the extension.
+2. Open the extension and choose **Manage allowed sites**.
+3. Enter `https://humanized-chess-online.vercel.app` and click **Add site**.
+4. Approve the browser's host-permission prompt, then reload the chess website.
+
+The extension stores exact site origins and only injects its small, visible indicator on origins the user has explicitly approved. Removing a site unregisters the content script and revokes that optional host permission. This site indicator is not a live move-sync bridge yet; Maia3 remains local to the extension and the multiplayer board remains a separate game.
+
 ## Development
 
 Requirements: Node.js 20+ and npm.
