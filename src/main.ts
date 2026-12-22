@@ -5,6 +5,7 @@ import { createClock, TIME_CONTROLS, type ClockState } from "./clock";
 import { archiveGame, emptyMemory, loadMemory, loadSettings, recordCalibrationGame, resetLearningProfile, recordOpeningChoice, recordOpeningTrap, saveMemory, saveSettings, type AppMemory, type AppSettings } from "./memory";
 import { derivePersonality, learnFromGame } from "./personality";
 import { identifyOpening } from "./openings";
+import { identifyStrategicPlans, scorePlanMove } from "./plans";
 import { estimateStrength, type MatchResult } from "./calibration";
 import { Maia3Model, buildThinkTimeDistribution, sampleMaiaCandidate, sampleThinkSeconds, wdlToCentipawns, normalizedPolicyEntropy } from "./maia3";
 import { FREE_ONLY_RULES } from "./free-only";
@@ -241,6 +242,17 @@ async function aiMove() {
     if(!prediction.candidates.length)throw new Error("Maia3 returned no legal move candidates.");
     const opening=identifyOpening(game.pgn());
     const openingPrefix=historyUci.join(" ");
+    // Strategic plans are a light policy prior, never a replacement for Maia3.
+    const strategicPlans=identifyStrategicPlans(game.fen());
+    if(strategicPlans.length){
+      const planned=prediction.candidates.map(candidate=>({
+        ...candidate,
+        probability:candidate.probability*Math.exp(Math.max(-.08,Math.min(.08,scorePlanMove(game.fen(),candidate.uci,strategicPlans)*.025)))
+      }));
+      const plannedTotal=planned.reduce((sum,item)=>sum+item.probability,0)||1;
+      prediction.candidates=planned.map(item=>({...item,probability:item.probability/plannedTotal})).sort((a,b)=>b.probability-a.probability);
+      prediction.entropy=normalizedPolicyEntropy(prediction.candidates);
+    }
     const knownRepertoire=memory.openingRepertoire.filter(item=>item.prefix===openingPrefix&&item.games>=2);
     const knownTraps=memory.openingTraps.filter(item=>item.prefix===openingPrefix);
     if(knownRepertoire.length||knownTraps.length){
@@ -273,10 +285,14 @@ async function aiMove() {
       const first=chosen.uci;
       const limit=thinkBudgetMs>=30000?4:thinkBudgetMs>=5000?2:1;
       const shortlist=[chosen,...prediction.candidates.filter(item=>item.uci!==first).slice(0,limit-1)];
+      let verifiedChoice:typeof chosen=null;
       for(const candidate of shortlist){
         if(Date.now()>=deadline)break;
-        if(await verifyCandidateWithMaia(historyUci,candidate,thinkBudgetMs,deadline)){chosen=candidate;break;}
+        if(await verifyCandidateWithMaia(historyUci,candidate,thinkBudgetMs,deadline)){verifiedChoice=candidate;break;}
       }
+      // If every shortlisted move looks catastrophic, retain the highest Maia-policy
+      // legal candidate rather than silently keeping a randomly sampled rejected move.
+      chosen=verifiedChoice??prediction.candidates[0]??chosen;
     }
     thinkTimesMs=[...thinkTimesMs,Date.now()-decisionStarted].slice(-32);
     if(flaggedSide||clockRemaining(aiSide)<=0){flaggedSide=aiSide;await finishGame();return;}
