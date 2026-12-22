@@ -12,6 +12,7 @@ A local-first Chromium Manifest V3 side-panel extension for private chess games,
 - Position-complexity and clock-aware engine search budgets.
 - Bullet, blitz, rapid and classical time controls.
 - Play as White or Black with a rotated board, local clocks, and undo/new-game controls.
+- White-perspective evaluation bar, MultiPV position analysis and move explanations.
 - PGN import/export, recent-game archive and local memory export.
 - Persistent settings and a resettable learning profile.
 - A match-calibration panel that records known-rated results by time control, colour and outcome; preliminary estimates require 100 games.
