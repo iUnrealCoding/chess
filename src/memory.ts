@@ -1,4 +1,5 @@
 import type { HumanProfile } from "./human";
+import type { CalibrationRecord } from "./calibration";
 
 export type ArchivedGame = {
   id: string;
@@ -16,6 +17,7 @@ export type ArchivedGame = {
 export type AppMemory = {
   profile: HumanProfile;
   games: ArchivedGame[];
+  calibrationGames: CalibrationRecord[];
   version: 1;
 };
 
@@ -35,7 +37,8 @@ export function emptyMemory(): AppMemory {
       opponentPatterns: { captures: 0, checks: 0, queenMovesEarly: 0, castling: 0, gamesObserved: 0 },
       styleWeights: { attacking: 0.2, positional: 0.3, technical: 0.2, universal: 0.3 }
     },
-    games: []
+    games: [],
+    calibrationGames: []
   };
 }
 
@@ -44,7 +47,7 @@ export async function loadMemory(): Promise<AppMemory> {
   const value = stored[STORAGE_KEY] as AppMemory | undefined;
   if (!value || value.version !== 1) return emptyMemory();
   const games=(value.games ?? []).map(game=>({ ...game, aiScore:Number.isFinite(game.aiScore)?game.aiScore:0.5 }));
-  return { ...emptyMemory(), ...value, profile: { ...emptyMemory().profile, ...value.profile }, games };
+  return { ...emptyMemory(), ...value, profile: { ...emptyMemory().profile, ...value.profile }, games, calibrationGames:value.calibrationGames ?? [] };
 }
 
 export async function saveMemory(memory: AppMemory): Promise<void> {
@@ -96,4 +99,12 @@ export async function loadSettings(): Promise<AppSettings> {
 
 export async function saveSettings(settings: AppSettings): Promise<void> {
   await chrome.storage.local.set({ [SETTINGS_KEY]:settings });
+}
+
+export function recordCalibrationGame(memory: AppMemory, game: CalibrationRecord): AppMemory {
+  return { ...memory, calibrationGames:[...memory.calibrationGames,game].slice(-500) };
+}
+
+export function resetLearningProfile(memory: AppMemory): AppMemory {
+  return { ...memory, profile:emptyMemory().profile };
 }
