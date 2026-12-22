@@ -45,7 +45,7 @@ export function chooseThinkBudget(
     + (pieces <= 12 ? 0.22 : 0)
     + (pieces >= 24 && legalMoves >= 30 ? 0.12 : 0);
   const incrementAllowance = Math.min(increment * 0.65, 2_500);
-  const budget = base * complexity + incrementAllowance;
+  const budget = base * complexity * 0.45 + incrementAllowance;
   const lowClockCap = timeLeft < 8_000 ? Math.max(250, timeLeft * 0.18) : timeLeft * 0.42;
   return Math.round(Math.max(250, Math.min(budget, lowClockCap, 25_000)));
 }
