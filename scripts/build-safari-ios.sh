@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+PROJECT_ROOT="$ROOT/build/SafariProject"
+DERIVED="$ROOT/build/DerivedData"
+OUTPUT="$ROOT/build/ipa"
+rm -rf "$PROJECT_ROOT" "$DERIVED" "$OUTPUT"
+mkdir -p "$PROJECT_ROOT" "$OUTPUT"
+
+xcrun --find safari-web-extension-packager >/dev/null
+xcrun safari-web-extension-packager "$ROOT/build/safari-extension" \
+  --project-location "$PROJECT_ROOT" \
+  --app-name "Humanized Chess" \
+  --bundle-identifier "com.iunrealcoding.humanizedchess" \
+  --ios-only --copy-resources --swift --no-open --no-prompt --force
+
+PROJECT="$(find "$PROJECT_ROOT" -maxdepth 3 -name '*.xcodeproj' -print -quit)"
+if [[ -z "$PROJECT" ]]; then echo "Safari packager did not create an Xcode project." >&2; exit 1; fi
+SCHEME="$(xcodebuild -list -json -project "$PROJECT" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const p=JSON.parse(s).project;const a=p.schemes??[];const x=a.find(v=>!v.toLowerCase().includes("extension"))??a[0];if(!x)process.exit(2);process.stdout.write(x);});')"
+echo "Building scheme: $SCHEME"
+xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
+  -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+  IPHONEOS_DEPLOYMENT_TARGET=15.4 build
+
+APP="$(find "$DERIVED/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -print -quit)"
+if [[ -z "$APP" ]]; then echo "Xcode did not produce an iOS app bundle." >&2; exit 1; fi
+APPEX="$(find "$APP/PlugIns" -maxdepth 1 -name '*.appex' -print -quit 2>/dev/null || true)"
+if [[ -z "$APPEX" ]]; then echo "Built iOS app does not contain an embedded Safari extension." >&2; exit 1; fi
+if [[ -e "$APP/_CodeSignature" ]]; then echo "Expected an unsigned app, but a code signature exists." >&2; exit 1; fi
+
+mkdir -p "$OUTPUT/Payload"
+ditto "$APP" "$OUTPUT/Payload/$(basename "$APP")"
+(
+  cd "$OUTPUT"
+  /usr/bin/zip -qry "$ROOT/Humanized-Chess-iOS-unsigned.ipa" Payload
+)
+rm -rf "$OUTPUT"
+unzip -l "$ROOT/Humanized-Chess-iOS-unsigned.ipa" | grep -E 'Payload/[^/]+\.app/PlugIns/.*\.appex/Info.plist'
+echo "Created unsigned iOS device IPA: $ROOT/Humanized-Chess-iOS-unsigned.ipa"
+echo "This IPA must be re-signed by your sideloading tool before iOS can install it."
