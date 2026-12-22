@@ -430,12 +430,14 @@ async function aiMove() {
   finally{busy=false;if(game.isGameOver())await finishGame();render();}
 }
 
+function resumePendingAiMove(){if(maia.isReady&&gameStarted&&isPrivateGame&&!archived&&!game.isGameOver()&&!flaggedSide&&!aiError&&!busy&&game.turn()!==humanSide)void aiMove();}
+
 async function loadCachedMaiaModel(){
   if(maiaBusy||maia.isReady)return;
   maiaBusy=true;maiaStatus="Loading the cached Maia3 model locally…";render();
   try{const ready=await maia.loadCached();maiaStatus=ready?`Maia3 79M loaded from local cache. Offline inference provider: ${maia.executionProvider?.toUpperCase()??"unknown"}.`:"No valid local model cache was found. Download Maia3 to enable play.";
   }catch(error){maiaStatus="Cached model could not be loaded: "+String(error);}
-  finally{maiaBusy=false;render();}
+  finally{maiaBusy=false;render();resumePendingAiMove();}
 }
 function retryAiMove(){
   if(!aiError||busy||!maia.isReady||!isPrivateGame||!gameStarted||game.isGameOver()||flaggedSide||game.turn()===humanSide)return;
@@ -457,7 +459,7 @@ async function downloadMaiaModel() {
     },controller.signal);
     maiaProgress=100;maiaStatus=`Maia3 79M loaded. Offline inference provider: ${maia.executionProvider?.toUpperCase()??"unknown"}.`;
   }catch(error){maiaStatus=error instanceof DOMException&&error.name==="AbortError"?"Model download cancelled. No partial model was cached.":"Model setup stopped safely: "+String(error);}
-  finally{modelDownloadController=null;maiaBusy=false;render();}
+  finally{modelDownloadController=null;maiaBusy=false;render();resumePendingAiMove();}
 }
 function cancelMaiaDownload(){
   if(!maiaBusy||!modelDownloadController)return;
@@ -700,7 +702,7 @@ function tickClock() {
   document.querySelectorAll(".clock-card")[1]?.classList.toggle("active",clock.active!==humanSide && clock.active!==null);
 }
 
-void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; opponentElo=settings.opponentElo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=null; lastClockTick=Date.now(); const restored=restoreActiveSession(); render();maiaBusy=true;maiaStatus="Checking the local Maia3 cache…";render();void maia.loadCached().then(ready=>{maiaStatus=ready?`Maia3 79M loaded from local cache. Offline inference provider: ${maia.executionProvider?.toUpperCase()??"unknown"}.`:"Maia3 79M is not downloaded. Download it once to enable play.";}).catch(error=>{maiaStatus="Could not load local Maia3 cache: "+String(error);}).finally(()=>{maiaBusy=false;render();if(restored&&flaggedSide){void finishGame();}else if(restored&&gameStarted&&isPrivateGame&&!aiError&&game.turn()!==humanSide)void aiMove();}); }).catch(error=>{lastAnalysis="Local settings or memory could not be loaded: "+String(error);clock.active=null;render();});
+void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; opponentElo=settings.opponentElo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=null; lastClockTick=Date.now(); const restored=restoreActiveSession(); render();maiaBusy=true;maiaStatus="Checking the local Maia3 cache…";render();void maia.loadCached().then(ready=>{maiaStatus=ready?`Maia3 79M loaded from local cache. Offline inference provider: ${maia.executionProvider?.toUpperCase()??"unknown"}.`:"Maia3 79M is not downloaded. Download it once to enable play.";}).catch(error=>{maiaStatus="Could not load local Maia3 cache: "+String(error);}).finally(()=>{maiaBusy=false;render();if(restored&&flaggedSide){void finishGame();}else resumePendingAiMove();}); }).catch(error=>{lastAnalysis="Local settings or memory could not be loaded: "+String(error);clock.active=null;render();});
 window.setInterval(tickClock,100);
 window.setInterval(saveActiveSession,1000);
 window.addEventListener("pagehide",()=>{saveActiveSession();void saveMemory(memory);void saveSettings(settingsSnapshot());});
