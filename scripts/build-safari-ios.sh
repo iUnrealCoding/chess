@@ -9,8 +9,22 @@ OUTPUT="$ROOT/build/ipa"
 rm -rf "$PROJECT_ROOT" "$DERIVED" "$OUTPUT"
 mkdir -p "$PROJECT_ROOT" "$OUTPUT"
 
-xcrun --find safari-web-extension-packager >/dev/null
-xcrun safari-web-extension-packager "$ROOT/build/safari-extension" \
+# macos-15 currently includes multiple Xcode versions. Select the newest installed
+# full Xcode so xcrun can resolve Apple's Safari Web Extension packager.
+if [[ -d "/Applications/Xcode_26.3.app/Contents/Developer" ]]; then
+  export DEVELOPER_DIR="/Applications/Xcode_26.3.app/Contents/Developer"
+fi
+PACKAGER=""
+if xcrun --find safari-web-extension-packager >/dev/null 2>&1; then
+  PACKAGER="safari-web-extension-packager"
+elif xcrun --find safari-web-extension-converter >/dev/null 2>&1; then
+  PACKAGER="safari-web-extension-converter"
+else
+  echo "Apple's Safari Web Extension packager is unavailable in the selected Xcode." >&2
+  xcodebuild -version >&2
+  exit 1
+fi
+xcrun "$PACKAGER" "$ROOT/build/safari-extension" \
   --project-location "$PROJECT_ROOT" \
   --app-name "Humanized Chess" \
   --bundle-identifier "com.iunrealcoding.humanizedchess" \
