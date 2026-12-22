@@ -307,11 +307,11 @@ async function toggleAutoPlay():Promise<void>{
 async function maybeAutoPlayDetectedPosition():Promise<void>{
   if(!autoPlayEnabled||autoPlayBusy||!maia.isReady)return;
   const state=detectedBoardState;
-  if(!state||state.status!=="live"||state.turn!==autoPlaySide||state.fen===lastAutoPlayedFen)return;
+  if(!state||state.status!=="live"||Date.now()-state.updatedAt>4000||state.turn!==autoPlaySide||state.fen===lastAutoPlayedFen)return;
   autoPlayBusy=true;lastAutoPlayedFen=state.fen;render();
   try{
     const tab=await activeGameTab();
-    if(new URL(tab.url!).origin!==state.origin||!tab.id)throw new Error("Auto-play lost access to the test-site tab.");
+    if(new URL(tab.url!).origin!==state.origin||!tab.id)throw new Error("Auto-play lost access to the active chess tab.");
     const position=new Chess(state.fen);
     const prediction=await maia.predict([],elo,opponentElo,1,state.fen);
     const candidate=prediction.candidates[0];if(!candidate)throw new Error("Maia3 returned no legal move.");
