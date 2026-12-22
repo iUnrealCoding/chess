@@ -132,6 +132,18 @@ async function processTick() {
       tick: { screenshot, viewport: viewportResults[0]?.result || { width: 1280, height: 800 }, domState: dom.humanizedChessDetectedBoard || null }
     });
     if (Array.isArray(result?.externalGames)) await chrome.storage.local.set({ humanizedChessExternalGames: result.externalGames });
+    if (result?.fen && result?.placement) {
+      await chrome.storage.local.set({ humanizedChessDetectedBoard: {
+        version: 3, tabId: config.tabId, origin: config.origin, url: tab.url,
+        fen: result.fen, turn: result.turn, turnConfirmed: result.turnConfirmed === true,
+        pieceCount: result.pieceCount, status: "live", updatedAt: Date.now(),
+        boardRect: result.boardRect, orientation: result.orientation,
+        meanConfidence: result.confidence, minConfidence: result.minConfidence,
+        source: "visual", historyUci: result.historyUci, initialFen: result.initialFen,
+        historyComplete: result.historyComplete, historyMessage: result.historyMessage,
+        message: result.turnConfirmed === false ? result.message : undefined
+      }});
+    }
     if (!result || ["unreadable", "resync", "game-over", "safety-stop", "no-move", "error"].includes(result.status)) {
       await stopAutoPlay(result?.message || "The board could not be tracked safely.");
       return;
