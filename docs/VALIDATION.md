@@ -8,6 +8,9 @@
 - Manifest validation and asset existence checks.
 - Verify Stockfish worker and WASM load from extension-local URLs.
 - Verify no remote requests are needed for a normal game.
+- Verify model-download cancellation aborts the request and never stores a partial file.
+- Verify flag fall never awards increment and immediately stops candidate verification.
+- Verify abandoned games do not update completed-game learning statistics.
 
 ## Chess behavior tests
 
