@@ -26,6 +26,7 @@ describe("strength calibration", () => {
   it("marks larger samples as a usable preliminary signal", () => {
     const estimate = estimateStrength(Array.from({ length: 120 }, (_, index) => ({
       opponentElo: 1800,
+      aiColor: index % 2 === 0 ? "w" as const : "b" as const,
       result: index < 60 ? "win" as const : "loss" as const
     })));
     expect(estimate?.reliable).toBe(true);
@@ -34,11 +35,19 @@ describe("strength calibration", () => {
 
   it("filters calibration by time control", () => {
     const estimate=estimateStrength([
-      ...Array.from({length:100},()=>({opponentElo:1800,result:"win" as const,timeControl:"rapid"})),
-      ...Array.from({length:100},()=>({opponentElo:2200,result:"loss" as const,timeControl:"blitz"}))
+      ...Array.from({length:100},(_,i)=>({opponentElo:1800,result:"win" as const,timeControl:"rapid",aiColor:i%2===0?"w" as const:"b" as const})),
+      ...Array.from({length:100},(_,i)=>({opponentElo:2200,result:"loss" as const,timeControl:"blitz",aiColor:i%2===0?"w" as const:"b" as const}))
     ],"rapid");
     expect(estimate?.estimatedElo).toBeGreaterThan(1800);
     expect(estimate?.games).toBe(100);
+  });
+
+  it("does not call an unbalanced sample reliable", () => {
+    const estimate=estimateStrength(Array.from({length:100},()=>({
+      opponentElo:1800,result:"draw" as const,aiColor:"w" as const
+    })));
+    expect(estimate?.reliable).toBe(false);
+    expect(estimate?.colorBalanced).toBe(false);
   });
 
   it("ignores invalid rating records", () => {
