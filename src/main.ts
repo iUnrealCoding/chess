@@ -36,6 +36,7 @@ function settingsSnapshot(): AppSettings { return { elo, style, humanSide, timeC
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, char => (({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" } as Record<string,string>)[char] ?? char));
 }
+function clockRemaining(side: "w"|"b"): number { return side==="w"?clock.whiteMs:clock.blackMs; }
 function formatTime(ms: number): string {
   const safe = Math.max(0, ms);
   const minutes = Math.floor(safe / 60_000);
@@ -143,6 +144,7 @@ function render() {
 
 function onSquare(square: string) {
   if (busy || (isPrivateGame && !gameStarted) || game.isGameOver() || flaggedSide || game.turn()!==humanSide) return;
+  if (gameStarted && clockRemaining(humanSide)<=0) { flaggedSide=humanSide; void finishGame(); render(); return; }
   if (selected) {
     const move = game.moves({ square: selected as never, verbose: true }).find(candidate => candidate.to===square);
     if (move) {
@@ -175,7 +177,11 @@ async function aiMove() {
     const moveNumber = Number(game.fen().split(" ")[5] ?? "1");
     const budget = chooseThinkBudget(game.fen(), clock, aiSide, moveNumber);
     const lines = await engine.analyse(game.fen(), budget, 5);
-    if (flaggedSide) return;
+    if (flaggedSide || clockRemaining(aiSide)<=0) {
+      flaggedSide=aiSide;
+      await finishGame();
+      return;
+    }
     const previousUciMoves=game.history({ verbose:true }).map(move=>move.from+move.to+(move.promotion??""));
     const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), previousUciMoves);
     if (uci) {
