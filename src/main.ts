@@ -197,6 +197,9 @@ function onSquare(square: string) {
           if(!["q","r","b","n"].includes(normalized)){lastAnalysis="Invalid promotion choice. Choose q, r, b, or n.";render();return;}
           promotion=normalized as "q"|"r"|"b"|"n";
         }
+        // window.prompt blocks the event loop; charge that elapsed time before accepting the move.
+        tickClock();
+        if(flaggedSide||game.isGameOver())return;
         clockHistory.push({...clock});
         game.move({ from:selected, to:square, promotion:move.promotion?promotion:undefined });
         evalScoreCp=null; evalMate=null;
