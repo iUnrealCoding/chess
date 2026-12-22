@@ -43,6 +43,14 @@ describe("humanized chess foundations", () => {
     expect(chooseHumanMove(lines, "adaptive", emptyProfile(), new Chess().fen())).toBe("e2e4");
   });
 
+  it("does not discard the best delay when every line is a forced loss", () => {
+    const lines=[
+      { multipv:1, score:-100000, mate:-3, pv:["e2e4"] },
+      { multipv:2, score:-250, mate:null, pv:["d2d4"] }
+    ];
+    expect(chooseHumanMove(lines,"adaptive",emptyProfile(),new Chess().fen())).toBe("e2e4");
+  });
+
   it("chooses only among legal, near-equal candidates", () => {
     const fen = new Chess().fen();
     const lines = [
