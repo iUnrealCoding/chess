@@ -15,6 +15,8 @@ The join RPC previously ran as the caller while the guest was not yet a room par
 
 The production function now runs as a narrowly scoped SECURITY DEFINER RPC. It requires a valid `auth.uid()`, validates the eight-character room code, claims only an unoccupied waiting room, returns an existing room only to its own host/guest, has an empty search_path, and is executable only by `authenticated`. No broad waiting-room SELECT policy or direct client UPDATE grant was added. The same change is recorded in `supabase/migrations/20261222174500_fix_chess_room_join_rls.sql`.
 
+The frontend now waits for a live-sync connection before enabling invite sharing. Since Realtime notifications can still be missed, it also polls the authoritative room row every three seconds and reloads the board and move history when the FEN, status, guest, or update timestamp changes. This prevents a host or guest from remaining stuck on stale room state.
+
 ## Automated / backend checks
 
 - [x] Room and move tables have RLS enabled and participant-scoped read policies.
@@ -25,11 +27,13 @@ The production function now runs as a narrowly scoped SECURITY DEFINER RPC. It r
 - [x] Two alternating legal moves (e4 and e5) were persisted through the service-role-only move RPC in a rolled-back SQL transaction; no test rows were retained.
 - [x] Direct client execution of the move-write RPC is revoked.
 - [x] Edge Function verifies the user's JWT, player identity, turn, UCI format, and move legality before persisting a move. Illegal chess.js moves are normalized to HTTP 422 rather than leaking an internal exception as HTTP 400.
-- [x] A production smoke-test script now exercises two independent anonymous sessions, room creation/join, CORS, turn enforcement, illegal moves, checkmate, and participant move-history reads.
+- [x] A production API smoke test passed on 2026-12-22 using two independent anonymous sessions: room creation/join, host rejoin, CORS, out-of-turn rejection (403), illegal-move rejection (422), Fool's Mate checkmate, finished-game rejection (409), and participant move-history reads.
+- [x] A real Chromium UI test passed against the canonical production URL using two isolated browser contexts: anonymous sign-in, room creation/join, opposite colors, room-state synchronization, four legal moves, checkmate, and matching move histories with no uncaught browser JavaScript errors.
+- [x] Test-created rooms, moves, and anonymous test users were deleted after the run; no test rows remain.
 - [x] Anonymous database-role grants are revoked from both chess tables.
 - [x] Authenticated clients cannot insert, update, or delete move rows directly; room deletion is also revoked.
-- [ ] Exercise the deployed Edge Function with two real authenticated browser sessions.
-- [ ] Complete two-browser end-to-end testing against the production URL.
+- [x] Exercise the deployed Edge Function with two independent authenticated anonymous sessions in production.
+- [x] Complete a core two-browser Chromium end-to-end game against the production URL.
 
 ## Two-player browser test
 
@@ -48,9 +52,10 @@ Use two separate browser profiles or devices, not two tabs sharing the same anon
 
 ## Remaining production-readiness gaps
 
-- No two-browser end-to-end run has been completed yet.
-- Realtime reconnect, player presence, room expiry/cleanup, draw offers, resignation, clocks/time controls, and rematch/replay lifecycle are not implemented as a complete feature set.
+- The core two-browser Chromium game now passes, but Firefox, Safari, and mobile Safari have not been tested.
+- Manual network-loss/reconnect, player presence, and abandoned-room expiry/cleanup are not implemented as complete features.
+- Draw offers, resignation, clocks/time controls, and rematch/replay lifecycle are not implemented as a complete feature set.
 - A production-grade rate limit for room-code join attempts has not been added.
 - Validate actual deployment behavior in Chrome, Firefox, Safari, and mobile Safari before calling the service production-ready.
 
-A successful static deployment or database security check does not prove that the complete live game works. Do not mark the site production-ready until the two-browser checklist passes against the deployed URL.
+The core two-player room/join/move/checkmate flow has now passed a production Chromium test. This is not a claim that every optional chess feature or every browser is production-validated; use the remaining checklist before expanding the release scope.
