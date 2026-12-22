@@ -186,7 +186,15 @@ function onSquare(square: string) {
     const move = game.moves({ square: selected as never, verbose: true }).find(candidate => candidate.to===square);
     if (move) {
       try {
-        game.move({ from:selected, to:square, promotion:"q" });
+        let promotion:"q"|"r"|"b"|"n"="q";
+        if(move.promotion){
+          const choice=window.prompt("Promote pawn to queen (q), rook (r), bishop (b), or knight (n):","q");
+          if(choice===null)return;
+          const normalized=choice.trim().toLowerCase();
+          if(!["q","r","b","n"].includes(normalized)){lastAnalysis="Invalid promotion choice. Choose q, r, b, or n.";render();return;}
+          promotion=normalized as "q"|"r"|"b"|"n";
+        }
+        game.move({ from:selected, to:square, promotion:move.promotion?promotion:undefined });
         evalScoreCp=null; evalMate=null;
         if (humanSide==="w") clock.whiteMs += clock.incrementMs; else clock.blackMs += clock.incrementMs;
         clock.active = humanSide==="w"?"b":"w";
