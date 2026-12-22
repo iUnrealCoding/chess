@@ -71,7 +71,7 @@ export class ExternalGameTracker {
       const uci = move.from + move.to + (move.promotion ?? "");
       const session: ExternalGameSession = {
         ...previous, currentFen: resultingFen, lastPlacement: currentPlacement,
-        historyUci: [...previous.historyUci, uci].slice(-256),
+        historyUci: [...previous.historyUci, uci],
         updatedAt: Date.now(), status: next.isGameOver() ? "game-over" : "tracking",
         message: previous.historyComplete
           ? "Move history tracked from the initial position."
