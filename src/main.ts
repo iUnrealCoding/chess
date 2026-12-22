@@ -25,6 +25,8 @@ let isPrivateGame = true;
 let gameStarted = false;
 let lastClockTick = Date.now();
 let lastAnalysis = "The engine is ready for a private game.";
+let evalScoreCp: number | null = null;
+let evalMate: number | null = null;
 
 const glyph: Record<string,string> = {
   wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",
@@ -53,6 +55,13 @@ function currentResult(): "1-0" | "0-1" | "1/2-1/2" | "*" {
   if (game.isDraw()) return "1/2-1/2";
   return "*";
 }
+function evaluationLabel(): string {
+  if (evalMate!==null) return `M${evalMate>0?"+":""}${evalMate}`;
+  if (evalScoreCp===null) return "—";
+  const score=evalScoreCp/100;
+  return `${score>0?"+":""}${score.toFixed(2)}`;
+}
+function evaluationWidth(): number { return Math.max(2,Math.min(98,50+(evalScoreCp??0)/20)); }
 function gameStatus(): string {
   if (flaggedSide) return flaggedSide === "w" ? "White ran out of time" : "Black ran out of time";
   if (game.isCheckmate()) return `Checkmate. ${game.turn() === "w" ? "Black" : "White"} wins.`;
@@ -93,6 +102,7 @@ function render() {
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
     <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
     <section class="clocks"><div class="clock-card ${clock.active===humanSide?"active":""}"><small>YOU · ${humanSide==="w"?"WHITE":"BLACK"}</small><strong id="white-clock">${formatTime(humanSide==="w"?clock.whiteMs:clock.blackMs)}</strong></div><div class="clock-card ${clock.active!==humanSide && clock.active!==null?"active":""}"><small>AI · ${humanSide==="w"?"BLACK":"WHITE"}</small><strong id="black-clock">${formatTime(humanSide==="w"?clock.blackMs:clock.whiteMs)}</strong></div></section>
+    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
     <section class="board" aria-label="Chessboard">${renderBoard()}</section>
     <section class="controls">
       <label>Strength <strong id="elo-value">${elo}</strong><input id="elo" type="range" min="1400" max="2200" step="50" value="${elo}"></label>
@@ -186,6 +196,8 @@ async function aiMove() {
     const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), previousUciMoves);
     if (uci) {
       const explanation = explainHumanMove(game.fen(),uci);
+      evalScoreCp=lines[0] ? (aiSide==="w"?lines[0].score:-lines[0].score) : null;
+      evalMate=lines[0]?.mate===null || !lines[0] ? null : (aiSide==="w"?lines[0].mate:-lines[0].mate);
       game.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] as "q" | "r" | "b" | "n" | undefined });
       if (aiSide==="w") clock.whiteMs += clock.incrementMs; else clock.blackMs += clock.incrementMs;
       clock.active = humanSide;
@@ -246,6 +258,7 @@ async function finishGame() {
 function newGame() {
   if (isPrivateGame && game.history().length && !archived) void finishGame();
   game=new Chess();
+  evalScoreCp=null; evalMate=null;
   game.header("Event","Humanized Chess Private Game");
   game.header("White",humanSide==="w"?"You":"Humanized Chess AI");
   game.header("Black",humanSide==="b"?"You":"Humanized Chess AI");
@@ -269,6 +282,7 @@ function undo() {
   game.undo();
   if (plies>=2) game.undo();
   selected=null;
+  evalScoreCp=null; evalMate=null;
   flaggedSide=null;
   archived=false;
   clock=createClock(TIME_CONTROLS[timeControlName]);
@@ -288,7 +302,10 @@ async function analyse() {
   note.textContent="Analysing position…";
   try {
     await engine.configure(elo);
+    const analysisSide=game.turn();
     const lines=await engine.analyse(game.fen(), 8_000, 5);
+    evalScoreCp=lines[0]?(analysisSide==="w"?lines[0].score:-lines[0].score):null;
+    evalMate=lines[0]?.mate===null || !lines[0] ? null : (analysisSide==="w"?lines[0].mate:-lines[0].mate);
     lastAnalysis=lines.map((line,i)=>`#${i+1} ${line.pv[0]??"—"} · ${line.mate!==null?`mate ${line.mate}`:(line.score/100).toFixed(2)}`).join(" | ") || "No lines returned.";
   } catch (error) { lastAnalysis=`Analysis error: ${String(error)}`; }
   clock.active=previousActive;
@@ -350,6 +367,7 @@ async function importPgn(event: Event) {
     const imported=new Chess();
     imported.loadPgn(pgn);
     game=imported;
+    evalScoreCp=null; evalMate=null;
     isPrivateGame=false;
     gameStarted=false;
     flaggedSide=null; archived=false; selected=null; clock.active=null;
@@ -363,7 +381,7 @@ function loadArchivedGame(id: string) {
   try {
     const loaded=new Chess();
     loaded.loadPgn(archivedGame.pgn);
-    game=loaded; isPrivateGame=false; gameStarted=false; selected=null; flaggedSide=null; archived=true; clock.active=null;
+    game=loaded; evalScoreCp=null; evalMate=null; isPrivateGame=false; gameStarted=false; selected=null; flaggedSide=null; archived=true; clock.active=null;
     lastAnalysis=`Loaded archived game: ${archivedGame.opening} · ${archivedGame.result}`;
     render();
   } catch { lastAnalysis="This archived game could not be loaded."; render(); }
