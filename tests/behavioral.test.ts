@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isClearlyResignable, sampleHumanCandidate, scrambleBudget, thinkTimeDistribution, type MoveContext } from "../src/behavioral";
+import { isClearlyResignable, shouldAcceptDrawOffer, sampleHumanCandidate, scrambleBudget, thinkTimeDistribution, type MoveContext } from "../src/behavioral";
 
 const context:MoveContext={historyUci:[],ratings:{white:2100,black:2050},clock:{whiteMs:60_000,blackMs:45_000,incrementMs:2_000,baseMs:180_000},thinkTimesMs:[],fullMove:1,timeControl:"blitz",personality:"positional-technician",tiltMovesRemaining:0,fatigue:0};
 
@@ -22,6 +22,11 @@ describe("behavioral runtime primitives",()=>{
   it("uses a proportional scramble budget rather than a fixed delay",()=>{
     expect(scrambleBudget(20_000,0,"blitz")).toBe(3_200);
     expect(scrambleBudget(10_000,0,"blitz")).toBe(1_600);
+  });
+  it("accepts a draw only when the Maia estimate is strongly drawish and balanced",()=>{
+    expect(shouldAcceptDrawOffer({win:.20,draw:.62,loss:.18})).toBe(true);
+    expect(shouldAcceptDrawOffer({win:.55,draw:.60,loss:.05})).toBe(false);
+    expect(shouldAcceptDrawOffer({win:.10,draw:.45,loss:.45})).toBe(false);
   });
   it("does not resign with counterplay or a large clock advantage",()=>{
     expect(isClearlyResignable({win:.001,draw:.001,loss:.998},true,60_000)).toBe(false);
