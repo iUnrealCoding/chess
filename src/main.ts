@@ -293,6 +293,15 @@ async function detectCurrentBoard():Promise<void>{
   render();
 }
 
+async function toggleAutoPlay():Promise<void>{
+  if(autoPlayEnabled){autoPlayEnabled=false;lastAutoPlayedFen="";lastAnalysis="Auto-play stopped.";render();return;}
+  try{
+    const tab=await activeGameTab();
+    if(!tab.id||!detectedBoardState||detectedBoardState.status!=="live"||detectedBoardState.origin!==new URL(tab.url||"").origin)throw new Error("Scan the current chessboard first.");
+    if(!maia.isReady)throw new Error("Load the local Maia3 model first.");
+    autoPlayEnabled=true;lastAutoPlayedFen="";lastAnalysis="Auto-play enabled on "+new URL(tab.url!).hostname+" for "+(autoPlaySide==="w"?"White":"Black")+". It can be stopped here at any time.";render();void maybeAutoPlayDetectedPosition();
+  }catch(error){lastAnalysis=String(error);render();}
+}
 async function maybeAutoPlayDetectedPosition():Promise<void>{
   if(!autoPlayEnabled||autoPlayBusy||!maia.isReady)return;
   const state=detectedBoardState;
