@@ -177,6 +177,40 @@
     const state={version:VERSION,origin:location.origin,url:location.href.slice(0,500),fen,turn,pieceCount:result.pieceCount,status:"live",updatedAt:Date.now(),boardRect:{x:Math.round(rect.x),y:Math.round(rect.y),width:Math.round(rect.width),height:Math.round(rect.height)}};
     void chrome.storage.local.set({[KEY]:state});
   };
+  let suggestionLayer=null;
+  const clearSuggestion=()=>{
+    suggestionLayer?.remove();
+    suggestionLayer=null;
+  };
+  const showSuggestion=(from,to)=>{
+    const board=boardCandidates()[0];
+    if(!board)return;
+    const rect=board.getBoundingClientRect();
+    const flipped=!!board.closest(".orientation-black, .flipped, .board-flipped, [data-orientation=black]")||!!document.querySelector(".orientation-black, .flipped, .board-flipped, [data-orientation=black]");
+    const point=square=>{
+      const file=files.indexOf(square[0]),rank=Number(square[1]);
+      const col=flipped?7-file:file,row=flipped?rank-1:8-rank;
+      return {x:rect.left+(col+.5)*rect.width/8,y:rect.top+(row+.5)*rect.height/8};
+    };
+    const a=point(from),b=point(to);
+    clearSuggestion();
+    const ns="http://www.w3.org/2000/svg";
+    const svg=document.createElementNS(ns,"svg");
+    svg.setAttribute("viewBox","0 0 "+innerWidth+" "+innerHeight);
+    svg.setAttribute("width","100%");
+    svg.setAttribute("height","100%");
+    svg.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483646;overflow:visible";
+    const defs=document.createElementNS(ns,"defs"),marker=document.createElementNS(ns,"marker");
+    marker.setAttribute("id","hc-arrow-head");marker.setAttribute("markerWidth","8");marker.setAttribute("markerHeight","8");marker.setAttribute("refX","6");marker.setAttribute("refY","3");marker.setAttribute("orient","auto");
+    const head=document.createElementNS(ns,"path");head.setAttribute("d","M0,0 L0,6 L6,3 z");head.setAttribute("fill","#16c7c1");marker.append(head);defs.append(marker);svg.append(defs);
+    for(const p of [a,b]){const circle=document.createElementNS(ns,"circle");circle.setAttribute("cx",p.x);circle.setAttribute("cy",p.y);circle.setAttribute("r",Math.max(12,rect.width/25));circle.setAttribute("fill","#16c7c1");circle.setAttribute("fill-opacity",".28");svg.append(circle);}
+    const line=document.createElementNS(ns,"line");line.setAttribute("x1",a.x);line.setAttribute("y1",a.y);line.setAttribute("x2",b.x);line.setAttribute("y2",b.y);line.setAttribute("stroke","#16c7c1");line.setAttribute("stroke-width",Math.max(7,rect.width/65));line.setAttribute("stroke-linecap","round");line.setAttribute("stroke-dasharray",Math.max(8,rect.width/32)+" "+Math.max(5,rect.width/55));line.setAttribute("marker-end","url(#hc-arrow-head)");line.setAttribute("opacity",".96");svg.append(line);
+    document.documentElement.append(svg);suggestionLayer=svg;
+  };
+  chrome.runtime.onMessage.addListener((message)=>{
+    if(message?.type==="HC_SHOW_SUGGESTION"&&/^[a-h][1-8]$/.test(message.from)&&/^[a-h][1-8]$/.test(message.to))showSuggestion(message.from,message.to);
+    if(message?.type==="HC_CLEAR_SUGGESTION")clearSuggestion();
+  });
   const start = () => {
     scan();
     if(observer)observer.disconnect();
