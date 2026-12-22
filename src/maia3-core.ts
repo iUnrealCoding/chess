@@ -16,7 +16,7 @@ export function tokenizeBoard(board:Chess):Float32Array{
  }
  return out;
 }
-export function encodeModelHistory(history:string[]):{board:Chess;tokens:Float32Array}{
+export function encodeModelHistory(history:string[]):{board:Chess;tokens:Float32Array;currentTokens:Float32Array}{
  const board=new Chess(),positions:Float32Array[]=[tokenizeBoard(board)];
  for(const uci of history){board.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] as "q"|"r"|"b"|"n"|undefined});positions.push(tokenizeBoard(board));if(positions.length>MAIA_HISTORY)positions.shift();}
  const padded=[...Array(Math.max(0,MAIA_HISTORY-positions.length)).fill(positions[0]),...positions],tokens=new Float32Array(64*96);
