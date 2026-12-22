@@ -11,12 +11,6 @@
     "scripting",
     "activeTab"
   ],
-  "optional_host_permissions": [
-    "https://*/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*"
-  ],
-  "options_page": "site-settings.html",
   "background": {
     "service_worker": "background.js",
     "type": "module"
