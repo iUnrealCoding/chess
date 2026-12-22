@@ -18,7 +18,7 @@ A local-first Chromium Manifest V3 side-panel extension for private chess games,
 - Persistent settings and a resettable learning profile.
 - A match-calibration panel that records known-rated results by time control, colour and outcome; preliminary estimates require at least 100 color-balanced games.
 - Match-based performance estimation with sample-size and uncertainty reporting.
-- User-triggered live board detection in the active browser tab, with local Maia3 position suggestions and no automatic move injection.
+- Active-tab visual and DOM board reading, per-tab external game tracking, Maia3 suggestions with move arrows, and opt-in autonomous play with legal move checks and post-move verification.
 
 ## Online chess test site
 
@@ -32,7 +32,9 @@ The extension reads the active tab independently of the website. It captures the
 
 The reader refreshes the visible position while the extension panel is open. It derives the next side to move from the page when possible, otherwise tracks position changes and provides a manual side-to-move selector. Screenshots cannot recover full move history, en-passant rights, or certain castling history; these are inferred or set to neutral defaults. Visual recognition is intended for ordinary axis-aligned 2D boards; 3D perspective boards and partially obscured boards may fail.
 
-When Maia3 suggests a move, a cyan arrow and highlighted source/destination squares are drawn directly over the detected board. Auto-play is off by default and can be explicitly enabled for the currently active chess site, not just the project's test website. It uses local browser-side square clicks based on detected board geometry. Some sites reject synthetic clicks or use unusual input handling, so auto-play cannot be guaranteed on every platform. The user can stop it from the extension. The online Humanized Chess site remains a separate test environment, not a required integration or whitelist.
+External games are tracked separately per browser tab and origin. The extension reconstructs a move when exactly one legal move explains the observed board transition. If multiple moves may have occurred between scans, it discards uncertain history and requires the side to move to be confirmed again. Maia3 then receives the move sequence observed since tracking began, starting from the first observed FEN. This is a partial history if the game was already underway when scanning began; it is not represented as a complete PGN.
+
+When Maia3 suggests a move, a cyan arrow and highlighted source/destination squares are drawn directly over the detected board. Auto-play is off by default and can be explicitly enabled for the current tab and side. It is bound to that tab, checks candidate moves locally, sends board-square pointer/mouse events, and waits for the expected resulting position before continuing. If the tab changes, the board is uncertain, the move is rejected, or the observed position differs, auto-play stops. Browser-generated events are not trusted user input; some sites reject them or use unusual input handling, so auto-play cannot be guaranteed on every platform. The online Humanized Chess site remains a separate test environment, not a required integration or whitelist.
 
 ## Development
 
