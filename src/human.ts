@@ -88,7 +88,8 @@ function inspectMove(
   fen: string,
   uci: string,
   previousMoves: string[],
-  personality: ReturnType<typeof derivePersonality>
+  personality: ReturnType<typeof derivePersonality>,
+  plans: ReturnType<typeof identifyStrategicPlans>
 ): MoveFeatures {
   const chess = new Chess(fen);
   const side = chess.turn();
