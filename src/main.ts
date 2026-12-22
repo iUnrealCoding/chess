@@ -92,6 +92,7 @@ chrome.tabs.onUpdated.addListener((tabId,change,tab)=>{
 chrome.tabs.onRemoved.addListener(tabId=>{if(tabId===autoPlayTabId)stopExternalAutoPlay("the game tab was closed.");if(tabId===currentActiveTabId){currentActiveTabId=null;detectedBoardState=null;render();}});
 chrome.storage.onChanged.addListener((changes,area)=>{
   if(area!=="local")return;
+  if(changes.humanizedChessExternalGames&&Array.isArray(changes.humanizedChessExternalGames.newValue))externalGames.restore(changes.humanizedChessExternalGames.newValue as ExternalGameSession[]);
   if(changes.humanizedChessAutoPlayStatus){const status=changes.humanizedChessAutoPlayStatus.newValue;const previous=changes.humanizedChessAutoPlayStatus.oldValue;const changed=previous?.active!==status?.active||previous?.message!==status?.message;autoPlayStatusMessage=status?.message??"Auto-play stopped.";autoPlayEnabled=Boolean(status?.active&&status?.tabId===currentActiveTabId);autoPlayTabId=autoPlayEnabled?status.tabId:null;autoPlayOrigin=autoPlayEnabled?status.origin:null;if(hasPersistentOffscreenController)boardMonitoringEnabled=!status?.active;if(changed)render();}
   if(!changes.humanizedChessDetectedBoard)return;
   const next=changes.humanizedChessDetectedBoard.newValue as DetectedBoardState|null;
