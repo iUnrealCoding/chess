@@ -9,6 +9,7 @@ on:
     branches: [main, "feature/**"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -57,7 +58,7 @@ jobs:
         run: node scripts/test-online-chess-browser.mjs
 
   safari-ios-unsigned:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     name: Build unsigned iOS Safari IPA
     needs: build
     runs-on: macos-15
@@ -79,4 +80,4 @@ jobs:
           name: humanized-chess-ios-unsigned-ipa
           path: Humanized-Chess-iOS-unsigned.ipa
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 74
