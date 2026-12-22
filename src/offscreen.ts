@@ -70,8 +70,12 @@ async function processTick(tick: Tick): Promise<Record<string, unknown>> {
     let turn = domTurn ?? currentTurn;
     if (lastPlacement && lastPlacement !== visual.placement && !domTurn) turn = turn === "w" ? "b" : "w";
     const standardStart = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
-    const fen = visual.placement + " " + turn + " " + (visual.placement === standardStart && turn === "w" ? "KQkq" : "-") + " - 0 1";
+    const previous = tracker.get(config.tabId, config.origin);
+    const fen = previous && previous.currentFen.split(" ")[0] === visual.placement
+      ? previous.currentFen
+      : visual.placement + " " + turn + " " + (visual.placement === standardStart && turn === "w" ? "KQkq" : "-") + " - 0 1";
     const observation = tracker.observe(config.tabId, config.origin, fen);
+    if (observation.transition === "new-game") lastMoveFen = "";
     const session = observation.session;
     if (observation.transition === "resync") {
       return { status: "resync", message: session.message, externalGames: tracker.all(), placement: visual.placement };
