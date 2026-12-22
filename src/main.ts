@@ -62,10 +62,44 @@ let lastAutoPlayedFen="";
 let visualTurn:"w"|"b"="w";
 let boardMonitoringEnabled=false;
 let turnConfirmed=false;
+let currentActiveTabId:number|null=null;
 const externalGames=new ExternalGameTracker();
 void chrome.storage.local.get(["humanizedChessDetectedBoard","humanizedChessExternalGames"]).then(data=>{detectedBoardState=data.humanizedChessDetectedBoard??null;turnConfirmed=detectedBoardState?.turnConfirmed===true;visualTurn=detectedBoardState?.turn??"w";externalGames.restore(Array.isArray(data.humanizedChessExternalGames)?data.humanizedChessExternalGames as ExternalGameSession[]:[]);render();}).catch(()=>undefined);
 setInterval(()=>{if(boardMonitoringEnabled&&!boardAnalysisBusy&&!autoPlayBusy)void detectCurrentBoard();},1800);
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.humanizedChessDetectedBoard){const next=changes.humanizedChessDetectedBoard.newValue as DetectedBoardState|null;if(detectedBoardState?.source==="visual"&&next?.origin===detectedBoardState.origin&&next?.source!=="visual")return;const changed=next?.fen!==detectedBoardState?.fen||next?.status!==detectedBoardState?.status;detectedBoardState=next;if(changed){render();void chrome.tabs.query({active:true,lastFocusedWindow:true}).then(tabs=>{if(tabs[0]?.id)chrome.tabs.sendMessage(tabs[0].id!,{type:"HC_CLEAR_SUGGESTION"}).catch(()=>undefined);});}if(changed&&autoPlayEnabled)void maybeAutoPlayDetectedPosition();}});
+function stopExternalAutoPlay(reason:string):void{
+  if(!autoPlayEnabled)return;
+  autoPlayEnabled=false;autoPlayTabId=null;autoPlayOrigin=null;lastAutoPlayedFen="";
+  lastAnalysis="Auto-play stopped: "+reason;render();
+}
+void chrome.tabs.query({active:true,lastFocusedWindow:true}).then(tabs=>{currentActiveTabId=tabs[0]?.id??null;}).catch(()=>undefined);
+chrome.tabs.onActivated.addListener(({tabId})=>{
+  currentActiveTabId=tabId;
+  if(autoPlayEnabled&&tabId!==autoPlayTabId)stopExternalAutoPlay("the active tab changed.");
+  detectedBoardState=null;turnConfirmed=false;render();
+  if(boardMonitoringEnabled)setTimeout(()=>void detectCurrentBoard(),250);
+});
+chrome.tabs.onUpdated.addListener((tabId,change,tab)=>{
+  if(tabId!==autoPlayTabId)return;
+  if(change.url){
+    let origin="";try{origin=new URL(change.url).origin;}catch{}
+    if(origin!==autoPlayOrigin)stopExternalAutoPlay("the game navigated to a different page.");
+  }
+  if(change.status==="loading"&&autoPlayEnabled)stopExternalAutoPlay("the game page is reloading.");
+});
+chrome.tabs.onRemoved.addListener(tabId=>{if(tabId===autoPlayTabId)stopExternalAutoPlay("the game tab was closed.");if(tabId===currentActiveTabId){currentActiveTabId=null;detectedBoardState=null;render();}});
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area!=="local"||!changes.humanizedChessDetectedBoard)return;
+  const next=changes.humanizedChessDetectedBoard.newValue as DetectedBoardState|null;
+  if(next?.tabId!==currentActiveTabId)return;
+  if(detectedBoardState?.source==="visual"&&next?.tabId===detectedBoardState.tabId&&next?.origin===detectedBoardState.origin&&next?.source!=="visual")return;
+  const changed=next?.fen!==detectedBoardState?.fen||next?.status!==detectedBoardState?.status;
+  detectedBoardState=next;
+  if(changed){
+    render();
+    if(currentActiveTabId!==null)chrome.tabs.sendMessage(currentActiveTabId,{type:"HC_CLEAR_SUGGESTION"}).catch(()=>undefined);
+  }
+  if(changed&&autoPlayEnabled)void maybeAutoPlayDetectedPosition();
+});
 
 async function activeGameTab():Promise<chrome.tabs.Tab>{
   const tabs=await chrome.tabs.query({active:true,lastFocusedWindow:true});
@@ -217,7 +251,7 @@ function render() {
   const calibrationBlack=calibrationMatches.length-calibrationWhite;
   app.innerHTML = `
     <header><div><div class="eyebrow">PRIVATE CHESS LAB</div><h1>Humanized Chess</h1></div><span class="ai-pill">AI opponent</span></header>
-    <section class="panel"><div class="panel-title">Current browser game</div><div class="muted">Reads the active tab using local visual recognition first, with DOM data as a supplement. Works independently of the website; no site registration or integration is required.</div><div class="actions"><button id="detect-current-board" class="primary">Scan visible board</button><label>Side to move<select id="visual-turn"><option value="">Confirm side to move…</option><option value="w">White</option><option value="b">Black</option></select></label><button id="predict-current-board" ${!detectedBoardState||detectedBoardState.status!=="live"||!maia.isReady||boardAnalysisBusy?"disabled":""}>${boardAnalysisBusy?"Predicting locally…":"Suggest move + show arrow"}</button></div><div class="actions"><label>Auto-play side <select id="autoplay-side"><option value="b">Black</option><option value="w">White</option></select></label><button id="autoplay-toggle" ${!maia.isReady?"disabled":""}>${autoPlayEnabled?"Stop auto-play":"Auto-play on current site"}</button></div><div class="muted">Auto-play is available on supported chess sites. Off by default; some sites block automated clicks.</div><div id="detected-board-status" class="analysis">${detectedBoardState?(detectedBoardState.status==="live"?escapeHtml(new URL(detectedBoardState.url).hostname)+" · "+(detectedBoardState.turn==="w"?"White":"Black")+" to move · "+detectedBoardState.pieceCount+" pieces · updated "+Math.max(0,Math.floor((Date.now()-detectedBoardState.updatedAt)/1000))+"s ago":escapeHtml(detectedBoardState.message||"Chessboard found, but its position could not be read.")):"No board detected yet. Open a game and select Scan visible board."}</div></section>
+    <section class="panel"><div class="panel-title">Current browser game</div><div class="muted">Reads the active tab using local visual recognition first, with DOM data as a supplement. Works independently of the website; no site registration or integration is required.</div><div class="actions"><button id="detect-current-board" class="primary">Scan visible board</button><label>Side to move<select id="visual-turn"><option value="">Confirm side to move…</option><option value="w">White</option><option value="b">Black</option></select></label><button id="predict-current-board" ${!detectedBoardState||detectedBoardState.status!=="live"||!maia.isReady||boardAnalysisBusy?"disabled":""}>${boardAnalysisBusy?"Predicting locally…":"Suggest move + show arrow"}</button></div><div class="actions"><label>Auto-play side <select id="autoplay-side"><option value="b">Black</option><option value="w">White</option></select></label><button id="autoplay-toggle" ${!maia.isReady?"disabled":""}>${autoPlayEnabled?"Stop auto-play":"Auto-play on current site"}</button></div><div class="muted">Auto-play is bound to this active tab and stops if you switch tabs or navigate. Keep this panel open during play; closing it stops the local controller. Off by default; some sites reject automated input.</div><div id="detected-board-status" class="analysis">${detectedBoardState?(detectedBoardState.status==="live"?escapeHtml(new URL(detectedBoardState.url).hostname)+" · "+(detectedBoardState.turn==="w"?"White":"Black")+" to move · "+detectedBoardState.pieceCount+" pieces · updated "+Math.max(0,Math.floor((Date.now()-detectedBoardState.updatedAt)/1000))+"s ago":escapeHtml(detectedBoardState.message||"Chessboard found, but its position could not be read.")):"No board detected yet. Open a game and select Scan visible board."}</div></section>
     <section class="status"><span class="dot ${busy ? "thinking" : ""}"></span><span>${gameStatus()}</span><span class="elo">${elo} target</span></section>
     <section class="clocks"><div class="clock-card ${clock.active===humanSide?"active":""}"><small>YOU · ${humanSide==="w"?"WHITE":"BLACK"}</small><strong id="white-clock">${formatTime(humanSide==="w"?clock.whiteMs:clock.blackMs)}</strong></div><div class="clock-card ${clock.active!==humanSide && clock.active!==null?"active":""}"><small>AI · ${humanSide==="w"?"BLACK":"WHITE"}</small><strong id="black-clock">${formatTime(humanSide==="w"?clock.blackMs:clock.whiteMs)}</strong></div></section>
     <section class="panel maia-panel"><div class="panel-title">Primary move model · Maia3 79M</div><div id="maia-status" class="analysis">${escapeHtml(maiaStatus)}</div><div class="model-progress"><div id="maia-progress" style="width:${maiaProgress}%"></div></div><div class="actions"><button id="maia-download" class="primary" ${maiaBusy||maia.isReady?"disabled":""}>${maia.isReady?"Maia3 loaded locally":maiaBusy?"Preparing Maia3…":"Download Maia3 79M · 156 MB"}</button>${!maiaBusy&&!maia.isReady?'<button id="maia-load-cache">Load cached model</button>':""}<button id="maia-remove" ${maiaBusy?"disabled":""}>Remove cached model</button>${modelDownloadController?'<button id="maia-cancel">Cancel download</button>':""}</div><div class="muted">Free-only lock: ${FREE_ONLY_RULES.enabled?"ACTIVE":"BLOCKED"}. No paid inference, API keys, subscriptions, trials or hosted compute. The only network action is this optional public model download. It uses about 156 MB of data; your internet provider may charge for data usage.</div></section>\n    <section class="eval-row"><span>WHITE</span><div class="eval-track"><div class="eval-white" style="width:${evaluationWidth()}%"></div></div><span>BLACK</span><b>${evaluationLabel()}</b></section>
@@ -287,6 +321,7 @@ async function detectCurrentBoard():Promise<void>{
   try{
     const tab=await activeGameTab();
     if(tab.windowId===undefined||!tab.id)throw new Error("No active browser tab was found.");
+    currentActiveTabId=tab.id;
     boardMonitoringEnabled=true;
     await chrome.scripting.executeScript({target:{tabId:tab.id},files:["board-reader.js"]});
     await chrome.tabs.sendMessage(tab.id,{type:"HC_SET_TAB_ID",tabId:tab.id});
@@ -329,7 +364,7 @@ async function toggleAutoPlay():Promise<void>{
   if(autoPlayEnabled){autoPlayEnabled=false;autoPlayTabId=null;autoPlayOrigin=null;lastAutoPlayedFen="";lastAnalysis="Auto-play stopped.";render();return;}
   try{
     const tab=await activeGameTab();
-    if(!tab.id||!detectedBoardState||detectedBoardState.status!=="live"||detectedBoardState.tabId!==tab.id||detectedBoardState.origin!==new URL(tab.url||"").origin)throw new Error("Scan the current chessboard first.");
+    if(!tab.id||tab.id!==currentActiveTabId||!detectedBoardState||detectedBoardState.status!=="live"||detectedBoardState.tabId!==tab.id||detectedBoardState.origin!==new URL(tab.url||"").origin)throw new Error("Scan the current chessboard first.");
     if(!detectedBoardState.turnConfirmed)throw new Error("Confirm the side to move before enabling autonomous play.");
     if(!maia.isReady)throw new Error("Load the local Maia3 model first.");
     autoPlayEnabled=true;autoPlayTabId=tab.id;autoPlayOrigin=new URL(tab.url!).origin;lastAutoPlayedFen="";lastAnalysis="Autonomous play enabled for this active tab. Moves will be checked against the live board.";render();void maybeAutoPlayDetectedPosition();
@@ -342,7 +377,7 @@ async function maybeAutoPlayDetectedPosition():Promise<void>{
   autoPlayBusy=true;render();
   try{
     const tab=await activeGameTab();
-    if(!tab.id||tab.id!==state.tabId||tab.id!==autoPlayTabId||new URL(tab.url!).origin!==state.origin||state.origin!==autoPlayOrigin)throw new Error("The active tab changed. Auto-play stopped.");
+    if(!tab.id||tab.id!==currentActiveTabId||tab.id!==state.tabId||tab.id!==autoPlayTabId||new URL(tab.url!).origin!==state.origin||state.origin!==autoPlayOrigin)throw new Error("The active tab changed. Auto-play stopped.");
     const position=new Chess(state.fen);
     if(position.isGameOver())throw new Error("The observed game has ended.");
     const history=state.historyUci??[];
