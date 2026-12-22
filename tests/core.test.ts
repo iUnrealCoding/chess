@@ -45,6 +45,7 @@ describe("humanized chess foundations", () => {
       playedAt: "2026-01-01T00:00:00.000Z",
       pgn: "",
       result: "1-0",
+      aiScore: 0,
       opponentElo: 1800,
       style: "adaptive",
       opening: "Italian Game",
