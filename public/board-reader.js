@@ -153,7 +153,7 @@
     if(at("e8")==="k"&&at("a8")==="r")castling+="q";
     return ranks.join("/")+" "+turn+" "+(castling||"-")+" - 0 1";
   };
-  let lastSignature="", lastSaved=0, timer=0, observer=null;
+  let lastSignature="", lastSaved=0, timer=0, observer=null, activeTabId=null;
   const scan = () => {
     const candidates=boardCandidates();
     let result=null, root=null;
@@ -174,7 +174,7 @@
     if(signature===lastSignature && Date.now()-lastSaved<5000)return;
     lastSignature=signature;lastSaved=Date.now();
     const rect=root.getBoundingClientRect();
-    const state={version:VERSION,origin:location.origin,url:location.href.slice(0,500),fen,turn,pieceCount:result.pieceCount,status:"live",updatedAt:Date.now(),boardRect:{x:Math.round(rect.x),y:Math.round(rect.y),width:Math.round(rect.width),height:Math.round(rect.height)}};
+    const state={version:VERSION,tabId:activeTabId,source:"dom",origin:location.origin,url:location.href.slice(0,500),fen,turn,pieceCount:result.pieceCount,status:"live",updatedAt:Date.now(),boardRect:{x:Math.round(rect.x),y:Math.round(rect.y),width:Math.round(rect.width),height:Math.round(rect.height)}};
     void chrome.storage.local.set({[KEY]:state});
   };
   let suggestionLayer=null;
@@ -210,6 +210,7 @@
     document.documentElement.append(svg);suggestionLayer=svg;
   };
   chrome.runtime.onMessage.addListener((message)=>{
+    if(message?.type==="HC_SET_TAB_ID"&&Number.isInteger(message.tabId)){activeTabId=message.tabId;lastSignature="";scan();}
     if(message?.type==="HC_SHOW_SUGGESTION"&&/^[a-h][1-8]$/.test(message.from)&&/^[a-h][1-8]$/.test(message.to))showSuggestion(message.from,message.to);
     if(message?.type==="HC_CLEAR_SUGGESTION")clearSuggestion();
     if(message?.type==="HC_SET_VISUAL_BOARD_RECT"&&message.rect){visualBoardRect=message.rect;visualBoardFlipped=message.orientation==="black";}
