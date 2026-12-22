@@ -57,15 +57,16 @@ class HumanPGN(Dataset):
                         # Full retained history; pad to fixed length for deterministic batching.
                         hist_pad=([4096]*max(0,MAX_PLIES-len(hist)))+hist[-MAX_PLIES:]
                         think_pad=([-1.]*max(0,32-len(think_hist)))+think_hist[-32:]
-                        self.rows.append(dict(board=board_vec,history=hist_pad,ratings=ratings,
-                            base=base,increment=inc,clocks=current_clocks,think=think_pad,
-                            move=label,outcome=outcome,side=int(side),tc=tc))
-                        board.push(move);hist.append(label)
                         after=annotated_clock(node)
                         elapsed=-1.
                         if after is not None:
                             before=prev_clocks[side_idx]
                             if before is not None:elapsed=max(0.,before+inc-after)
+                        self.rows.append(dict(board=board_vec,history=hist_pad,ratings=ratings,
+                            base=base,increment=inc,clocks=current_clocks,think=think_pad,
+                            think_target=elapsed,move=label,outcome=outcome,side=int(side),tc=tc))
+                        board.push(move);hist.append(label)
+                        if after is not None:
                             clocks[side_idx]=after;prev_clocks[side_idx]=after
                         think_hist.append(elapsed)
         if not self.rows:raise RuntimeError("No eligible human PGN positions. Check ratings and headers.")
