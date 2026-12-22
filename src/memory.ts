@@ -7,7 +7,7 @@ export type ArchivedGame = {
   pgn: string;
   result: "1-0" | "0-1" | "1/2-1/2" | "*";
   aiScore: number;
-  opponentElo: number;
+  engineTargetElo: number;
   style: string;
   opening: string;
   plies: number;
