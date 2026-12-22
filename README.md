@@ -28,13 +28,11 @@ The online room service uses the existing Supabase project selected for this tes
 
 ### Universal live board reader
 
-The extension reads the current chessboard in the active browser tab. In Chrome, it attempts detection when the side panel opens and can be manually refreshed with **Detect current game**. It follows DOM-rendered board changes while the page remains open; the website does not need to send FEN/PGN or integrate with the extension.
+The extension reads the active tab independently of the website. It captures the visible tab and runs the MIT-licensed Fenshot CNN board detector and tile classifier locally in the extension, with DOM-based board data as a supplement. The small visual classifier is packaged with the extension; it is not a hosted API and does not send screenshots anywhere. It recognizes 2D board screenshots across a range of piece sets and board themes, including chess.com/Lichess-style boards and diagram images. The user's reference board style is a primary visual target. Reads below the model's confidence threshold are rejected rather than silently trusted.
 
-When Maia3 suggests a move, the extension draws a cyan arrow and highlights the source and destination squares directly over the detected board. The suggestion remains visual only unless the user enables auto-play.
+The reader refreshes the visible position while the extension panel is open. It derives the next side to move from the page when possible, otherwise tracks position changes and provides a manual side-to-move selector. Screenshots cannot recover full move history, en-passant rights, or certain castling history; these are inferred or set to neutral defaults. Visual recognition is intended for ordinary axis-aligned 2D boards; 3D perspective boards and partially obscured boards may fail.
 
-Auto-play is **off by default** and is deliberately restricted to the canonical project test site, `https://humanized-chess-online.vercel.app`. The user chooses White or Black and explicitly enables it. The extension clicks the selected move's source and destination squares only on that site. It does not submit API requests or connect the online site's backend to the extension. It is not available on third-party chess sites.
-
-The reader currently supports common DOM-rendered boards, including chessboard elements that expose square coordinates and Chessground-style piece positioning. It does not yet reliably recognize canvas/WebGL-only boards or reconstruct all historical castling/en-passant state from every site's DOM. When a board or side-to-move indicator cannot be identified, it reports that rather than guessing. Safari's permission model and overlay behavior require physical-device testing.
+When Maia3 suggests a move, a cyan arrow and highlighted source/destination squares are drawn directly over the detected board. Auto-play is off by default and can be explicitly enabled for the currently active chess site, not just the project's test website. It uses local browser-side square clicks based on detected board geometry. Some sites reject synthetic clicks or use unusual input handling, so auto-play cannot be guaranteed on every platform. The user can stop it from the extension. The online Humanized Chess site remains a separate test environment, not a required integration or whitelist.
 
 ## Development
 
