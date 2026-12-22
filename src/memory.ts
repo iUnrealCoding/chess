@@ -208,8 +208,8 @@ export async function loadSettings(): Promise<AppSettings> {
     opponentElo:Number.isFinite(Number(value?.opponentElo))?Math.max(600,Math.min(2800,Number(value?.opponentElo))):defaults.opponentElo,
     style:styles.includes(value?.style ?? "") ? value!.style! : defaults.style,
     humanSide:value?.humanSide === "b" ? "b" : "w",
-    timeControlName:value?.timeControlName && value.timeControlName in {bullet:1,blitz:1,rapid:1,classical:1}
-      ? value.timeControlName : defaults.timeControlName
+    timeControlName:["bullet","blitz","rapid","classical"].includes(value?.timeControlName ?? "")
+      ? value!.timeControlName! : defaults.timeControlName
   };
 }
 
