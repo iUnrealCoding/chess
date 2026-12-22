@@ -84,7 +84,7 @@ export class Maia3Model{
    elo_oppo:new ort.Tensor("float32",new Float32Array([Math.max(0,Math.min(5000,Math.round(oppoElo)))]),[1])
   };
   const run=()=>{if(!this.session)throw new Error("Maia3 session is unavailable.");return this.session.run(feeds);};
-  let out:ort.InferenceSession.OnnxValueMap;
+  let out:Awaited<ReturnType<typeof run>>;
   try{out=await run();}
   catch(firstError){
    if(this.provider!=="webgpu")throw firstError;
