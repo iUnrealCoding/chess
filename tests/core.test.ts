@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { chooseThinkBudget, createClock, TIME_CONTROLS } from "../src/clock";
+import { applyMoveToClock, chooseThinkBudget, createClock, TIME_CONTROLS } from "../src/clock";
 import { chooseHumanMove, emptyProfile } from "../src/human";
 import { identifyOpening } from "../src/openings";
 import { archiveGame, emptyMemory } from "../src/memory";
+import { identifyStrategicPlans } from "../src/plans";
+import { derivePersonality } from "../src/personality";
 
 describe("humanized chess foundations", () => {
   it("keeps the adaptive search budget inside a practical clock range", () => {
@@ -12,6 +14,25 @@ describe("humanized chess foundations", () => {
     const budget = chooseThinkBudget(new Chess().fen(), clock, "b", 1);
     expect(budget).toBeGreaterThanOrEqual(250);
     expect(budget).toBeLessThanOrEqual(25_000);
+  });
+
+  it("applies increment and switches the active clock after a move", () => {
+    const clock=createClock({ initialMs:60_000, incrementMs:2_000 });
+    const next=applyMoveToClock(clock,"w",5_000);
+    expect(next.whiteMs).toBe(57_000);
+    expect(next.active).toBe("b");
+  });
+
+  it("recognizes strategic plans in the starting position", () => {
+    const kinds=identifyStrategicPlans(new Chess().fen()).map(plan=>plan.kind);
+    expect(kinds).toContain("development");
+    expect(kinds).toContain("king-safety");
+    expect(kinds).toContain("central-control");
+  });
+
+  it("uses learned style weights when adaptive identity is selected", () => {
+    const profile={...emptyProfile(),styleWeights:{attacking:0.1,positional:0.7,technical:0.1,universal:0.1}};
+    expect(derivePersonality(profile,"adaptive").style).toBe("positional");
   });
 
   it("never chooses a candidate outside the safety tolerance", () => {
