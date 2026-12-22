@@ -2,7 +2,7 @@ import { Chess } from "chess.js";
 import { ChessEngine } from "./engine";
 import { chooseHumanMove, explainHumanMove, type Style } from "./human";
 import { chooseThinkBudget, createClock, TIME_CONTROLS, type ClockState } from "./clock";
-import { archiveGame, emptyMemory, loadMemory, saveMemory, type AppMemory } from "./memory";
+import { archiveGame, emptyMemory, loadMemory, loadSettings, saveMemory, saveSettings, type AppMemory, type AppSettings } from "./memory";
 import { derivePersonality, learnFromGame } from "./personality";
 import { identifyOpening } from "./openings";
 import "./style.css";
@@ -17,7 +17,6 @@ let style: Style = "adaptive";
 let humanSide: "w" | "b" = "w";
 let memory: AppMemory = emptyMemory();
 let clock: ClockState = createClock(TIME_CONTROLS.rapid);
-clock.active = "w";
 let timeControlName = "rapid";
 let flaggedSide: "w" | "b" | null = null;
 let archived = false;
@@ -29,6 +28,8 @@ const glyph: Record<string,string> = {
   wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",
   bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"
 };
+
+function settingsSnapshot(): AppSettings { return { elo, style, humanSide, timeControlName:timeControlName as AppSettings["timeControlName"] }; }
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, char => (({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" } as Record<string,string>)[char] ?? char));
@@ -106,10 +107,11 @@ function render() {
     elo = Number((event.target as HTMLInputElement).value);
     document.querySelector("#elo-value")!.textContent = String(elo);
     await engine.configure(elo);
+    void saveSettings(settingsSnapshot());
   });
-  document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; });
-  document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; clock.active=game.turn(); lastClockTick=Date.now(); render(); if (!game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
-  document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { timeControlName=(event.target as HTMLSelectElement).value; });
+  document.querySelector<HTMLSelectElement>("#style")!.addEventListener("change", event => { style=(event.target as HTMLSelectElement).value as Style; void saveSettings(settingsSnapshot()); });
+  document.querySelector<HTMLSelectElement>("#human-side")!.addEventListener("change", event => { if (busy) { (event.target as HTMLSelectElement).value=humanSide; return; } humanSide=(event.target as HTMLSelectElement).value as "w"|"b"; clock.active=game.turn(); lastClockTick=Date.now(); void saveSettings(settingsSnapshot()); render(); if (!game.isGameOver() && game.turn()!==humanSide) void aiMove(); });
+  document.querySelector<HTMLSelectElement>("#time-control")!.addEventListener("change", event => { timeControlName=(event.target as HTMLSelectElement).value; void saveSettings(settingsSnapshot()); });
   document.querySelector("#new-game")!.addEventListener("click", newGame);
   document.querySelector("#undo")!.addEventListener("click", undo);
   document.querySelector("#analyse")!.addEventListener("click", analyse);
@@ -155,7 +157,7 @@ async function aiMove() {
     const budget = chooseThinkBudget(game.fen(), clock, aiSide, moveNumber);
     const lines = await engine.analyse(game.fen(), budget, 5);
     if (flaggedSide) return;
-    const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), game.history());
+    const previousUciMoves=game.history({ verbose:true }).map(move=>move.from+move.to+(move.promotion??""));\n    const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), previousUciMoves);
     if (uci) {
       const explanation = explainHumanMove(game.fen(),uci);
       game.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] as "q" | "r" | "b" | "n" | undefined });
@@ -323,9 +325,10 @@ function tickClock() {
   document.querySelectorAll(".clock-card")[1]?.classList.toggle("active",clock.active!==humanSide && clock.active!==null);
 }
 
-void loadMemory().then(value=>{memory=value; render();}).catch(error=>{lastAnalysis=`Local memory could not be loaded: ${String(error)}`;render();});
+void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active="w"; lastClockTick=Date.now(); render(); if (humanSide==="b") void aiMove(); }).catch(error=>{lastAnalysis=`Local settings or memory could not be loaded: ${String(error)}`;clock.active="w";render();});
 window.setInterval(tickClock,100);
 window.addEventListener("beforeunload", () => {
   void saveMemory(memory);
+  void saveSettings(settingsSnapshot());
   engine.dispose();
 });
