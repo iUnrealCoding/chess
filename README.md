@@ -33,7 +33,7 @@ The online room service uses the existing Supabase project selected for this tes
 3. Enter `https://humanized-chess-online.vercel.app` and click **Add site**.
 4. Approve the browser's host-permission prompt, then reload the chess website.
 
-The extension stores exact site origins and only injects its small, visible indicator on origins the user has explicitly approved. Removing a site unregisters the content script and revokes that optional host permission. This site indicator is not a live move-sync bridge yet; Maia3 remains local to the extension and the multiplayer board remains a separate game.
+The extension stores exact site origins and only injects its small, visible indicator on origins the user has explicitly approved. Removing a site unregisters the content script and revokes that optional host permission. The approved-site bridge sends the current PGN/FEN to extension-local storage. The side panel can request a Maia3 move suggestion locally; it does not submit or inject moves into the website. Both players should agree before using suggestions.
 
 ## Development
 
