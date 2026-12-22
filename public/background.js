@@ -37,7 +37,12 @@ async function ensureOffscreenDocument() {
   await creatingOffscreen;
 }
 async function setStatus(status, message, extra = {}) {
-  await chrome.storage.local.set({ [STATUS_KEY]: { active: status === "active", status, message, updatedAt: Date.now(), ...extra } });
+  const previous = await chrome.storage.local.get(STATUS_KEY);
+  const old = previous[STATUS_KEY];
+  const next = { active: status === "active", status, message, ...extra };
+  if (old && old.active === next.active && old.status === next.status && old.message === next.message
+      && old.tabId === next.tabId && old.origin === next.origin && old.side === next.side) return;
+  await chrome.storage.local.set({ [STATUS_KEY]: { ...next, updatedAt: Date.now() } });
 }
 async function stopAutoPlay(reason = "Stopped by user.") {
   await chrome.storage.local.remove([CONFIG_KEY, PENDING_KEY]);
