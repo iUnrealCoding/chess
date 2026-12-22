@@ -40,7 +40,7 @@ async function download(onProgress:DownloadProgress):Promise<Blob>{
  const parts=chunks.map(chunk=>chunk.buffer.slice(chunk.byteOffset,chunk.byteOffset+chunk.byteLength) as ArrayBuffer);const blob=new Blob(parts,{type:"application/octet-stream"});await writeBlob(blob);return blob;
 }
 export class Maia3Model{
- private session:ort.InferenceSession|null=null;private loading:Promise<void>|null=null;
+ private session:ort.InferenceSession|null=null;private loading:Promise<void>|null=null;private provider:"webgpu"|"wasm"|null=null;
  get isReady():boolean{return this.session!==null;}
  async loadCached():Promise<boolean>{if(this.session)return true;await removeLegacyCache();const blob=await readBlob();if(!blob)return false;if(blob.size!==MAIA3_MODEL_BYTES){await this.clearCachedModel();return false;}try{await this.loadBlob(blob);return true;}catch(error){try{await this.clearCachedModel();}catch{}throw error;}}
  async downloadAndLoad(onProgress:DownloadProgress):Promise<void>{if(this.session)return;await removeLegacyCache();const blob=await download(onProgress);try{await this.loadBlob(blob);}catch(error){try{await this.clearCachedModel();}catch{}throw error;}}
@@ -65,26 +65,40 @@ export class Maia3Model{
    let gpuError:unknown;
    try{
     const gpu=await ort.InferenceSession.create(bytes,{executionProviders:["webgpu"],graphOptimizationLevel:"basic"});
-    try{await this.validateSession(gpu);this.session=gpu;return;}catch(error){gpuError=error;await gpu.release();}
+    try{await this.validateSession(gpu);this.session=gpu;this.provider="webgpu";return;}catch(error){gpuError=error;await gpu.release();}
    }catch(error){gpuError=error;}
    try{
     const wasm=await ort.InferenceSession.create(bytes,{executionProviders:["wasm"],graphOptimizationLevel:"basic"});
-    await this.validateSession(wasm);this.session=wasm;
+    await this.validateSession(wasm);this.session=wasm;this.provider="wasm";
    }catch(error){throw new Error("Maia3 failed its local inference smoke test. WebGPU: "+String(gpuError)+"; WASM: "+String(error));}
   })();
   try{await this.loading;}catch(e){this.session=null;throw e;}finally{this.loading=null;}
  }
  async predict(history:string[],selfElo:number,oppoElo:number,temperature=1):Promise<MaiaPrediction>{
   if(!this.session)throw new Error("Maia3 is not loaded. Download the model first.");
-  const state=encodeModelHistory(history),out=await this.session.run({
+  const state=encodeModelHistory(history);
+  const feeds={
    tokens:new ort.Tensor("float32",state.currentTokens,[1,64,12]),
    history:new ort.Tensor("float32",state.tokens,[1,64,96]),
    elo_self:new ort.Tensor("float32",new Float32Array([Math.max(0,Math.min(5000,Math.round(selfElo)))]),[1]),
    elo_oppo:new ort.Tensor("float32",new Float32Array([Math.max(0,Math.min(5000,Math.round(oppoElo)))]),[1])
-  });
+  };
+  const run=()=>{if(!this.session)throw new Error("Maia3 session is unavailable.");return this.session.run(feeds);};
+  let out:ort.InferenceSession.OnnxValueMap;
+  try{out=await run();}
+  catch(firstError){
+   if(this.provider!=="webgpu")throw firstError;
+   const failed=this.session;this.session=null;this.provider=null;
+   try{await failed?.release();}catch{}
+   const blob=await readBlob();if(!blob)throw new Error("WebGPU inference failed and no local model cache is available: "+String(firstError));
+   const bytes=new Uint8Array(await blob.arrayBuffer());
+   const wasm=await ort.InferenceSession.create(bytes,{executionProviders:["wasm"],graphOptimizationLevel:"basic"});
+   try{await this.validateSession(wasm);this.session=wasm;this.provider="wasm";out=await run();}
+   catch(fallbackError){try{await wasm.release();}catch{}this.session=null;this.provider=null;throw new Error("WebGPU inference failed and WASM recovery also failed. WebGPU: "+String(firstError)+"; WASM: "+String(fallbackError));}
+  }
   const policy=out.logits_move,value=out.logits_value;if(!policy||!value)throw new Error("Maia3 returned incomplete outputs.");
   const candidates=legalMaiaCandidates(state.board,policy.data as Float32Array,temperature),raw=Array.from((value.data as Float32Array).slice(0,3)),max=Math.max(...raw),exps=raw.map(x=>Math.exp(x-max)),sum=exps.reduce((a,b)=>a+b,0)||1;
   const [loss,draw,win]=exps.map(x=>x/sum);return {candidates,wdl:{win,draw,loss},entropy:normalizedPolicyEntropy(candidates)};
  }
- async clearCachedModel():Promise<void>{if(this.session){await this.session.release();this.session=null;}const db=await openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(KEY);tx.objectStore(STORE).delete(LEGACY_KEY);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error??new Error("Could not remove model cache."));};});}
+ async clearCachedModel():Promise<void>{if(this.session){await this.session.release();this.session=null;this.provider=null;}const db=await openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(KEY);tx.objectStore(STORE).delete(LEGACY_KEY);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error??new Error("Could not remove model cache."));};});}
 }
