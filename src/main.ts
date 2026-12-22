@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import { ChessEngine } from "./engine";
-import { chooseHumanMove, type Style } from "./human";
+import { chooseHumanMove, explainHumanMove, type Style } from "./human";
 import { chooseThinkBudget, createClock, TIME_CONTROLS, type ClockState } from "./clock";
 import { archiveGame, emptyMemory, loadMemory, saveMemory, type AppMemory } from "./memory";
 import { learnFromGame } from "./personality";
@@ -140,10 +140,11 @@ async function aiMove() {
     if (flaggedSide) return;
     const uci = chooseHumanMove(lines, style, memory.profile, game.fen(), game.history());
     if (uci) {
+      const explanation = explainHumanMove(game.fen(),uci);
       game.move({ from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4] });
       clock.blackMs += clock.incrementMs;
       clock.active = "w";
-      lastAnalysis = `Considered ${lines.length} strong candidate plans. Search budget ${(budget/1000).toFixed(1)}s. ${style} decision policy applied within its evaluation-loss limit.`;
+      lastAnalysis = `${explanation} Compared ${lines.length} strong candidate lines; search budget ${(budget/1000).toFixed(1)}s. The human-style choice stayed within its evaluation-loss limit.`;
     } else {
       lastAnalysis = "The engine returned no legal move. Please restart the game and check the local engine installation.";
       clock.active = null;
@@ -225,12 +226,16 @@ function undo() {
 async function analyse() {
   const note=document.querySelector("#analysis");
   if (!note) return;
+  const previousActive=clock.active;
+  clock.active=null;
   note.textContent="Analysing position…";
   try {
     await engine.configure(elo);
     const lines=await engine.analyse(game.fen(), 8_000, 5);
     lastAnalysis=lines.map((line,i)=>`#${i+1} ${line.pv[0]??"—"} · ${line.mate!==null?`mate ${line.mate}`:(line.score/100).toFixed(2)}`).join(" | ") || "No lines returned.";
   } catch (error) { lastAnalysis=`Analysis error: ${String(error)}`; }
+  clock.active=previousActive;
+  lastClockTick=Date.now();
   const target=document.querySelector("#analysis");
   if (target) target.textContent=lastAnalysis;
 }
