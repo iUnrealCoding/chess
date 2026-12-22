@@ -49,6 +49,68 @@ let lastAnalysis = "Maia3 79M is the primary move model. Download its weights to
 let evalScoreCp: number | null = null;
 let evalMate: number | null = null;
 
+const ACTIVE_SESSION_KEY="humanizedChess.activeGame.v1";
+type ActiveSession={
+  version:1;pgn:string;settings:AppSettings;clock:ClockState;gameStarted:true;
+  flaggedSide:"w"|"b"|null;resignedSide:"w"|"b"|null;drawAgreed:boolean;
+  drawOfferPending:boolean;aiError:boolean;lastAnalysis:string;savedAt:number;wasBusy:boolean;
+};
+function saveActiveSession():void{
+  try{
+    if(!isPrivateGame||!gameStarted||archived||game.isGameOver()){
+      localStorage.removeItem(ACTIVE_SESSION_KEY);return;
+    }
+    const session:ActiveSession={
+      version:1,pgn:game.pgn(),settings:settingsSnapshot(),clock:{...clock},gameStarted:true,
+      flaggedSide,resignedSide,drawAgreed,drawOfferPending,aiError,lastAnalysis,
+      savedAt:Date.now(),wasBusy:busy
+    };
+    localStorage.setItem(ACTIVE_SESSION_KEY,JSON.stringify(session));
+  }catch(error){lastAnalysis="Could not persist the active game locally: "+String(error);}
+}
+function restoreActiveSession():boolean{
+  try{
+    const raw=localStorage.getItem(ACTIVE_SESSION_KEY);
+    if(!raw)return false;
+    const value=JSON.parse(raw) as Partial<ActiveSession>;
+    if(value.version!==1||typeof value.pgn!=="string"||!value.pgn||!value.clock||!value.settings)return false;
+    const savedClock=value.clock;
+    const validClock=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=86_400_000;
+    if(!validClock(savedClock.whiteMs)||!validClock(savedClock.blackMs)||!validClock(savedClock.incrementMs)
+      ||!(savedClock.active===null||savedClock.active==="w"||savedClock.active==="b"))return false;
+    const settings=value.settings;
+    if(!["bullet","blitz","rapid","classical"].includes(settings.timeControlName)
+      ||!["w","b"].includes(settings.humanSide)
+      ||!["adaptive","attacking","positional","technical","universal"].includes(settings.style)
+      ||!Number.isFinite(settings.elo)||!Number.isFinite(settings.opponentElo))return false;
+    const restored=new Chess();
+    restored.loadPgn(value.pgn);
+    game=restored;
+    elo=Math.max(1400,Math.min(2200,settings.elo));
+    opponentElo=Math.max(600,Math.min(2800,settings.opponentElo));
+    style=settings.style;humanSide=settings.humanSide;timeControlName=settings.timeControlName;
+    clock={whiteMs:savedClock.whiteMs,blackMs:savedClock.blackMs,incrementMs:savedClock.incrementMs,active:savedClock.active};
+    const elapsed=Math.max(0,Math.min(86_400_000,Date.now()-(Number.isFinite(value.savedAt)?value.savedAt!:Date.now())));
+    if(clock.active==="w")clock.whiteMs=Math.max(0,clock.whiteMs-elapsed);
+    if(clock.active==="b")clock.blackMs=Math.max(0,clock.blackMs-elapsed);
+    flaggedSide=value.flaggedSide==="w"||value.flaggedSide==="b"?value.flaggedSide:null;
+    if(clock.active==="w"&&clock.whiteMs===0)flaggedSide="w";
+    if(clock.active==="b"&&clock.blackMs===0)flaggedSide="b";
+    resignedSide=value.resignedSide==="w"||value.resignedSide==="b"?value.resignedSide:null;
+    drawAgreed=value.drawAgreed===true;drawOfferPending=value.drawOfferPending===true;
+    aiError=value.aiError===true;
+    isPrivateGame=true;gameStarted=true;archived=false;selected=null;busy=false;
+    lastAnalysis=typeof value.lastAnalysis==="string"?value.lastAnalysis:"Restored the unfinished private game from local storage.";
+    if(value.wasBusy===true&&!aiError&&!flaggedSide){clock.active=game.turn();}
+    lastClockTick=Date.now();
+    return true;
+  }catch(error){
+    localStorage.removeItem(ACTIVE_SESSION_KEY);
+    lastAnalysis="An unfinished local game could not be restored safely: "+String(error);
+    return false;
+  }
+}
+
 const glyph: Record<string,string> = {
   wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",
   bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"
@@ -182,6 +244,7 @@ function render() {
   document.querySelector("#record-calibration")!.addEventListener("click", () => void recordCalibration());
   document.querySelector("#reset-learning")!.addEventListener("click", () => void resetLearning());
   document.querySelectorAll<HTMLButtonElement>("[data-load-game]").forEach(button => button.addEventListener("click", () => loadArchivedGame(button.dataset.loadGame!)));
+  saveActiveSession();
 }
 
 function onSquare(square: string) {
@@ -454,6 +517,7 @@ async function finishGame() {
     notes:[`Opening: ${opening.name}`,`Observed ${observations.userCaptures} captures by ${humanSide==="w"?"White":"Black"}`]
   });
   await saveMemory(memory);
+  localStorage.removeItem(ACTIVE_SESSION_KEY);
   if (game.pgn()===pgn) lastAnalysis=`Game archived. Result ${result}. Opening: ${opening.name}. Opponent profile updated gradually from observed play.`;
 }
 
@@ -636,9 +700,12 @@ function tickClock() {
   document.querySelectorAll(".clock-card")[1]?.classList.toggle("active",clock.active!==humanSide && clock.active!==null);
 }
 
-void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; opponentElo=settings.opponentElo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=null; lastClockTick=Date.now(); render();maiaBusy=true;maiaStatus="Checking the local Maia3 cache…";render();void maia.loadCached().then(ready=>{maiaStatus=ready?`Maia3 79M loaded from local cache. Offline inference provider: ${maia.executionProvider?.toUpperCase()??"unknown"}.`:"Maia3 79M is not downloaded. Download it once to enable play.";}).catch(error=>{maiaStatus="Could not load local Maia3 cache: "+String(error);}).finally(()=>{maiaBusy=false;render();}); }).catch(error=>{lastAnalysis="Local settings or memory could not be loaded: "+String(error);clock.active=null;render();});
+void Promise.all([loadMemory(),loadSettings()]).then(([savedMemory,settings])=>{ memory=savedMemory; elo=settings.elo; opponentElo=settings.opponentElo; style=settings.style; humanSide=settings.humanSide; timeControlName=settings.timeControlName; clock=createClock(TIME_CONTROLS[timeControlName]); clock.active=null; lastClockTick=Date.now(); const restored=restoreActiveSession(); render();maiaBusy=true;maiaStatus="Checking the local Maia3 cache…";render();void maia.loadCached().then(ready=>{maiaStatus=ready?`Maia3 79M loaded from local cache. Offline inference provider: ${maia.executionProvider?.toUpperCase()??"unknown"}.`:"Maia3 79M is not downloaded. Download it once to enable play.";}).catch(error=>{maiaStatus="Could not load local Maia3 cache: "+String(error);}).finally(()=>{maiaBusy=false;render();if(restored&&flaggedSide){void finishGame();}else if(restored&&gameStarted&&isPrivateGame&&!aiError&&game.turn()!==humanSide)void aiMove();}); }).catch(error=>{lastAnalysis="Local settings or memory could not be loaded: "+String(error);clock.active=null;render();});
 window.setInterval(tickClock,100);
+window.setInterval(saveActiveSession,1000);
+window.addEventListener("pagehide",()=>{saveActiveSession();void saveMemory(memory);void saveSettings(settingsSnapshot());});
 window.addEventListener("beforeunload", () => {
+  saveActiveSession();
   void saveMemory(memory);
   void saveSettings(settingsSnapshot());
   engine.dispose();
