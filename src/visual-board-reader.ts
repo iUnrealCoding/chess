@@ -7,7 +7,9 @@ type VisualBoardResult = {
   meanConfidence: number;
   minConfidence: number;
   reliable: boolean;
-  corners: { x: number; y: number; width: number; height: number };
+  corners: { x0: number; y0: number; x1: number; y1: number };
+  frame?: { width: number; height: number };
+  plausible: boolean;
 };
 
 let recognizer: ReturnType<typeof createRecognizer> | null = null;
@@ -49,6 +51,8 @@ export async function recognizeVisibleBoard(dataUrl: string, turn: "w" | "b"): P
       minConfidence: result.minConfidence,
       reliable: result.reliable,
       corners: result.corners,
+      frame: result.frame,
+      plausible: result.plausible,
     };
   } finally {
     bitmap.close();
