@@ -3,7 +3,7 @@ import { Chess } from "chess.js";
 import { applyMoveToClock, chooseThinkBudget, createClock, restoreClockAfterUndo, TIME_CONTROLS } from "../src/clock";
 import { chooseHumanMove, emptyProfile } from "../src/human";
 import { identifyOpening } from "../src/openings";
-import { archiveGame, emptyMemory, normalizeMemory } from "../src/memory";
+import { archiveGame, emptyMemory, normalizeMemory, normalizeSettings } from "../src/memory";
 import { identifyStrategicPlans, scorePlanMove } from "../src/plans";
 import { derivePersonality } from "../src/personality";
 
@@ -124,6 +124,15 @@ describe("humanized chess foundations", () => {
     expect(memory.profile.games).toBe(0);
     expect(memory.profile.recentResults).toHaveLength(0);
     expect(memory.profile.preferredOpenings).toEqual({});
+  });
+
+  it("rejects prototype keys in persisted settings and clamps ratings", () => {
+    const settings=normalizeSettings({timeControlName:"__proto__",style:"constructor",elo:9999,opponentElo:1,humanSide:"x"});
+    expect(settings.timeControlName).toBe("rapid");
+    expect(settings.style).toBe("adaptive");
+    expect(settings.elo).toBe(2200);
+    expect(settings.opponentElo).toBe(600);
+    expect(settings.humanSide).toBe("w");
   });
 
   it("recovers malformed local memory without crashing or trusting invalid fields", () => {
