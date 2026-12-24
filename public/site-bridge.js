@@ -1,1 +1,52 @@
-(async()=>{if(window.top!==window||document.getElementById("humanized-chess-site-indicator"))return;const saved=await chrome.storage.local.get("humanizedChessAllowedSites");if(!Array.isArray(saved.humanizedChessAllowedSites)||!saved.humanizedChessAllowedSites.includes(location.origin))return;const KEY="humanizedChessSiteState";let lastSequence=-1;window.addEventListener("message",event=>{if(event.source!==window||event.origin!==location.origin)return;const d=event.data;if(!d||d.source!=="humanized-chess-online"||d.type!=="STATE"||typeof d.pgn!=="string"||typeof d.fen!=="string"||!Number.isInteger(d.sequence)||d.sequence<=lastSequence)return;lastSequence=d.sequence;void chrome.storage.local.set({[KEY]:{origin:location.origin,pgn:d.pgn.slice(0,100000),fen:d.fen.slice(0,256),roomCode:typeof d.roomCode==="string"?d.roomCode.slice(0,12):"",turn:d.turn==="w"||d.turn==="b"?d.turn:"",roomStatus:typeof d.status==="string"?d.status:"",sequence:d.sequence,capturedAt:Date.now()}})});const host=document.createElement("div");host.id="humanized-chess-site-indicator";host.style.cssText="position:fixed;z-index:2147483647;right:12px;bottom:12px;max-width:290px;padding:10px 13px;border:1px solid #4b8064;border-radius:10px;background:#101c2b;color:#d9f3e4;font:12px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px #0006";host.textContent="Humanized Chess · live board feed connected";const close=document.createElement("button");close.textContent="×";close.setAttribute("aria-label","Hide indicator");close.style.cssText="margin-left:10px;border:0;background:transparent;color:inherit;font-size:16px;cursor:pointer";close.onclick=()=>host.remove();host.append(close);document.documentElement.append(host);window.postMessage({source:"humanized-chess-extension",type:"REQUEST_STATE"},location.origin)})();
+(async () => {
+  // Informational bridge only. Never throws into the host page. Never mutates game state.
+  try {
+    if (window.top !== window) return;
+    if (document.getElementById("humanized-chess-site-indicator")) return;
+    if (typeof chrome === "undefined" || !chrome?.storage?.local || !chrome?.runtime?.id) return;
+
+    let allowed = [];
+    try {
+      const saved = await chrome.storage.local.get("humanizedChessAllowedSites");
+      allowed = Array.isArray(saved.humanizedChessAllowedSites) ? saved.humanizedChessAllowedSites : [];
+    } catch { return; }
+    if (!allowed.includes(location.origin)) return;
+
+    const KEY = "humanizedChessSiteState";
+    let lastSequence = -1;
+
+    window.addEventListener("message", (event) => {
+      try {
+        if (event.source !== window || event.origin !== location.origin) return;
+        const d = event.data;
+        if (!d || d.source !== "humanized-chess-online" || d.type !== "STATE") return;
+        if (typeof d.pgn !== "string" || typeof d.fen !== "string" || !Number.isInteger(d.sequence)) return;
+        if (d.sequence <= lastSequence) return;
+        lastSequence = d.sequence;
+        void chrome.storage.local.set({
+          [KEY]: {
+            origin: location.origin,
+            pgn: d.pgn.slice(0, 100000),
+            fen: d.fen.slice(0, 256),
+            roomCode: typeof d.roomCode === "string" ? d.roomCode.slice(0, 12) : "",
+            turn: d.turn === "w" || d.turn === "b" ? d.turn : "",
+            roomStatus: typeof d.status === "string" ? d.status : "",
+            sequence: d.sequence,
+            capturedAt: Date.now()
+          }
+        }).catch(() => undefined);
+      } catch { /* isolate */ }
+    });
+
+    const host = document.createElement("div");
+    host.id = "humanized-chess-site-indicator";
+    host.style.cssText = "all:initial;position:fixed;z-index:2147483645;right:12px;bottom:12px;pointer-events:none;font-family:system-ui,sans-serif";
+    const badge = document.createElement("div");
+    badge.textContent = "Humanized Chess · local";
+    badge.style.cssText = "background:#12261c;color:#9fe7c1;border:1px solid #2f6b4f;border-radius:999px;padding:6px 10px;font-size:11px;opacity:.85";
+    host.appendChild(badge);
+    document.documentElement.appendChild(host);
+  } catch (error) {
+    try { console.debug("[Humanized Chess] site bridge idle:", error); } catch {}
+  }
+})();
