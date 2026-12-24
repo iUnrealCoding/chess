@@ -23,7 +23,10 @@ export class ChessEngine {
       this.resolveUciReady = resolve;
       this.rejectUciReady = reject;
     });
-    this.worker = new Worker(chrome.runtime.getURL("engine/stockfish-19-lite-single.js"));
+    const workerUrl = (typeof chrome !== "undefined" && chrome.runtime?.getURL)
+      ? chrome.runtime.getURL("engine/stockfish-19-lite-single.js")
+      : new URL("../public/engine/stockfish-19-lite-single.js", import.meta.url).href;
+    this.worker = new Worker(workerUrl);
     this.worker.addEventListener("message", event => this.onMessage(String(event.data)));
     this.worker.addEventListener("error", event => {
       const error = new Error(event.message || "Stockfish worker failed to load.");
