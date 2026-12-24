@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "Humanized Chess",
   "short_name": "Humanized Chess",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minimum_chrome_version": "114",
-  "description": "A local Maia3 human-style chess opponent with a hard free-only rule and 2200 Lichess rating target ceiling.",
+  "description": "Local Maia3 human-style chess. One-tap private play. Safari-safe. Free-only. 2200 Lichess ceiling.",
   "permissions": [
     "storage",
     "sidePanel",
